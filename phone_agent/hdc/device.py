@@ -42,6 +42,38 @@ def get_current_app(device_id: str | None = None) -> str:
     return "System Home"
 
 
+def get_current_bundle(device_id: str | None = None) -> str | None:
+    """
+    Get the currently focused app's bundle name.
+
+    Args:
+        device_id: Optional HDC device ID for multi-device setups.
+
+    Returns:
+        The bundle name if found, otherwise None.
+    """
+    hdc_prefix = _get_hdc_prefix(device_id)
+
+    result = _run_hdc_command(
+        hdc_prefix + ["shell", "hidumper", "-s", "WindowManagerService", "-a", "-a"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8"
+    )
+    output = result.stdout
+    if not output:
+        return None
+
+    # Parse window focus info to find bundle name
+    for line in output.split("\n"):
+        if "focused" in line.lower() or "current" in line.lower():
+            for package in APP_PACKAGES.values():
+                if package in line:
+                    return package
+
+    return None
+
+
 def tap(
     x: int, y: int, device_id: str | None = None, delay: float | None = None
 ) -> None:
@@ -199,7 +231,7 @@ def back(device_id: str | None = None, delay: float | None = None) -> None:
 
 def home(device_id: str | None = None, delay: float | None = None) -> None:
     """
-    Press the home button.
+    Press the home button and kill the current app.
 
     Args:
         device_id: Optional HDC device ID.
@@ -210,11 +242,22 @@ def home(device_id: str | None = None, delay: float | None = None) -> None:
 
     hdc_prefix = _get_hdc_prefix(device_id)
 
+    # Get current app's bundle name before going home
+    bundle_name = get_current_bundle(device_id)
+
     # HarmonyOS uses uitest uiInput keyEvent Home
     _run_hdc_command(
         hdc_prefix + ["shell", "uitest", "uiInput", "keyEvent", "Home"],
         capture_output=True
     )
+
+    # Kill the app using aa force-stop
+    if bundle_name:
+        _run_hdc_command(
+            hdc_prefix + ["shell", "aa", "force-stop", bundle_name],
+            capture_output=True
+        )
+
     time.sleep(delay)
 
 
