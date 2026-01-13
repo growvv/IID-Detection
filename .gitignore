@@ -65,5 +65,5 @@ tmpclaude-*
 docs/deploy/web_runs/
 docs/deploy/batch_app_test/
 
-# Analysis outputs
-analysis/output/
+# Analysis outputs (keep only .py scripts)
+analysis/*/
