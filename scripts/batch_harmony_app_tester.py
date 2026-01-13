@@ -623,7 +623,7 @@ def main() -> int:
     os.environ["PHONE_AGENT_LAUNCH_DELAY"] = str(delay_s)
     os.environ["PHONE_AGENT_TEXT_INPUT_DELAY"] = str(delay_s)
 
-    bundles = [normalize_bundle(b) for b in (args.apps if args.apps else  HARMONY_OS_APPS)]
+    bundles = [normalize_bundle(b) for b in (args.apps if args.apps else  HARMONY_OS_APPS_SUPPLEMENT)]
     bundles = [b for b in bundles if b]
     # De-duplicate while preserving order.
     seen: set[str] = set()

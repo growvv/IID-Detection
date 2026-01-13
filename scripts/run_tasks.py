@@ -12,7 +12,7 @@ def run_commands():
         python_exe, "scripts/batch_harmony_app_tester.py",
         "--mode", "monkey",
         "--tasks-per-app", "5",
-        "--max-steps", "20",
+        "--max-steps", "100",
         "--delays", "1",
         "--shuffle-tasks"
         # "--dry-run"  # This flag indicates no actual actions will be performed
@@ -23,7 +23,18 @@ def run_commands():
         python_exe, "scripts/batch_harmony_app_tester.py",
         "--mode", "explore",
         "--tasks-per-app", "5",
-        "--max-steps", "20",
+        "--max-steps", "100",
+        "--delays", "1",
+        "--shuffle-tasks"
+        # "--dry-run"  # This flag indicates no actual actions will be performed
+    ]
+
+    # Command 3: Task Mode
+    cmd3 = [
+        python_exe, "scripts/batch_harmony_app_tester.py",
+        "--mode", "task",
+        "--tasks-per-app", "5",
+        "--max-steps", "100",
         "--delays", "1",
         "--shuffle-tasks"
         # "--dry-run"  # This flag indicates no actual actions will be performed
@@ -36,6 +47,9 @@ def run_commands():
         
         print("\n========== TASK 1 FINISHED. STARTING TASK 2: EXPLORE MODE ==========")
         subprocess.run(cmd2, check=True)
+
+        print("\n========== TASK 2 FINISHED. STARTING TASK 3: TASK MODE ==========")
+        subprocess.run(cmd3, check=True)
         
         print("\n========== ALL TASKS COMPLETED SUCCESSFULLY ==========")
 
