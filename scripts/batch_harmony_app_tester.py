@@ -282,6 +282,66 @@ def hdc_cmd(device_id: str | None, *args: str) -> list[str]:
     return cmd
 
 
+def get_running_bundles(device_id: str | None) -> list[str]:
+    """Get list of running app bundle names using aa dump -a."""
+    cmd = hdc_cmd(device_id, "shell", "aa", "dump", "-a")
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, encoding="utf-8")
+    except subprocess.TimeoutExpired:
+        return []
+    except Exception:
+        return []
+
+    bundles: list[str] = []
+    for line in (result.stdout or "").split("\n"):
+        line = line.strip()
+        if line.startswith("bundle name [") and line.endswith("]"):
+            bundle_name = line[len("bundle name ["):-1]
+            if bundle_name and bundle_name not in bundles:
+                bundles.append(bundle_name)
+    return bundles
+
+
+def kill_all_running_apps(device_id: str | None, exclude_bundles: list[str] | None = None) -> dict[str, Any]:
+    """Kill all running apps except system apps and excluded bundles."""
+    exclude_bundles = exclude_bundles or []
+    # System apps that should not be killed
+    system_prefixes = (
+        "com.huawei.",
+        "com.ohos.",
+        "com.hihonor.",
+    )
+
+    running = get_running_bundles(device_id)
+    killed: list[str] = []
+    failed: list[str] = []
+
+    for bundle in running:
+        # Skip system apps
+        if any(bundle.startswith(prefix) for prefix in system_prefixes):
+            continue
+        # Skip excluded bundles
+        if bundle in exclude_bundles:
+            continue
+
+        cmd = hdc_cmd(device_id, "shell", "aa", "force-stop", bundle)
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            if r.returncode == 0:
+                killed.append(bundle)
+            else:
+                failed.append(bundle)
+        except Exception:
+            failed.append(bundle)
+
+    return {
+        "running_before": running,
+        "killed": killed,
+        "failed": failed,
+        "skipped_system": [b for b in running if any(b.startswith(p) for p in system_prefixes)],
+    }
+
+
 def launch_by_bundle(bundle: str, device_id: str | None, ability: str | None = None, delay_s: float = 1.0) -> dict[str, Any]:
     ability = ability or "EntryAbility"
     cmd1 = hdc_cmd(device_id, "shell", "aa", "start", "-b", bundle, "-a", ability)
@@ -948,6 +1008,12 @@ def main() -> int:
                 f"[run {run_no}/{total_runs}] start bundle={bundle} task_index={idx} run_id={run_id} run_dir={run_dir}"
             )
             log(f"[run {run_no}/{total_runs}] events_path={events_path} meta_path={meta_path} files_dir={files_dir}")
+
+            # Kill all running apps before launching the target app
+            kill_info = kill_all_running_apps(device_id)
+            if kill_info.get("killed"):
+                log(f"[run {run_no}/{total_runs}] killed {len(kill_info['killed'])} apps: {kill_info['killed'][:5]}{'...' if len(kill_info['killed']) > 5 else ''}")
+            persist_event({"type": "kill_apps", "ts": now_ts(), **kill_info})
 
             launch_info = launch_by_bundle(bundle=bundle, device_id=device_id, ability=ability, delay_s=delay_s)
             persist_event({"type": "launch", "ts": now_ts(), "bundle": bundle, "ability": ability, **launch_info})
