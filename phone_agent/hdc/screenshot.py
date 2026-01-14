@@ -4,6 +4,7 @@ import base64
 import os
 import subprocess
 import tempfile
+import time
 import uuid
 from dataclasses import dataclass
 from io import BytesIO
@@ -23,6 +24,25 @@ class Screenshot:
     is_sensitive: bool = False
 
 
+def _is_black_screen(img: Image.Image, threshold: float = 0.01) -> bool:
+    """Check if the image is mostly black (black screen)."""
+    # Convert to grayscale and use numpy-like operations
+    gray = img.convert("L")
+    # Sample pixels for efficiency (check every 100th pixel)
+    width, height = gray.size
+    total_samples = 0
+    non_black = 0
+    for y in range(0, height, 10):
+        for x in range(0, width, 10):
+            pixel = gray.getpixel((x, y))
+            total_samples += 1
+            if pixel > 10:
+                non_black += 1
+    if total_samples == 0:
+        return True
+    return (non_black / total_samples) < threshold
+
+
 def get_screenshot(device_id: str | None = None, timeout: int = 10) -> Screenshot:
     """
     Capture a screenshot from the connected HarmonyOS device.
@@ -37,7 +57,29 @@ def get_screenshot(device_id: str | None = None, timeout: int = 10) -> Screensho
     Note:
         If the screenshot fails (e.g., on sensitive screens like payment pages),
         a black fallback image is returned with is_sensitive=True.
+        If a black screen is detected, waits 2s and retries once.
     """
+    screenshot = _capture_screenshot_once(device_id, timeout)
+
+    # Check for black screen and retry once after 2s
+    if screenshot and not screenshot.is_sensitive:
+        try:
+            img_data = base64.b64decode(screenshot.base64_data)
+            img = Image.open(BytesIO(img_data))
+            if _is_black_screen(img):
+                print("[Screenshot] Black screen detected, waiting 2s and retrying...")
+                time.sleep(2)
+                retry_screenshot = _capture_screenshot_once(device_id, timeout)
+                if retry_screenshot:
+                    return retry_screenshot
+        except Exception:
+            pass
+
+    return screenshot
+
+
+def _capture_screenshot_once(device_id: str | None, timeout: int) -> Screenshot:
+    """Capture a single screenshot from the device."""
     temp_path = os.path.join(tempfile.gettempdir(), f"screenshot_{uuid.uuid4()}.png")
     hdc_prefix = _get_hdc_prefix(device_id)
 
