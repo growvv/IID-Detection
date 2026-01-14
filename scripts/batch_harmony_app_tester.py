@@ -303,25 +303,24 @@ def get_running_bundles(device_id: str | None) -> list[str]:
 
 
 def kill_all_running_apps(device_id: str | None, exclude_bundles: list[str] | None = None) -> dict[str, Any]:
-    """Kill all running apps except system apps and excluded bundles."""
+    """Kill running apps that are in HARMONY_OS_APPS list."""
     exclude_bundles = exclude_bundles or []
-    # System apps that should not be killed
-    system_prefixes = (
-        "com.huawei.",
-        "com.ohos.",
-        "com.hihonor.",
-    )
+    # Only kill apps that are in our test list
+    target_bundles = set(HARMONY_OS_APPS + HARMONY_OS_APPS_SUPPLEMENT)
 
     running = get_running_bundles(device_id)
     killed: list[str] = []
     failed: list[str] = []
+    skipped: list[str] = []
 
     for bundle in running:
-        # Skip system apps
-        if any(bundle.startswith(prefix) for prefix in system_prefixes):
+        # Only kill apps in our target list
+        if bundle not in target_bundles:
+            skipped.append(bundle)
             continue
         # Skip excluded bundles
         if bundle in exclude_bundles:
+            skipped.append(bundle)
             continue
 
         cmd = hdc_cmd(device_id, "shell", "aa", "force-stop", bundle)
@@ -338,7 +337,7 @@ def kill_all_running_apps(device_id: str | None, exclude_bundles: list[str] | No
         "running_before": running,
         "killed": killed,
         "failed": failed,
-        "skipped_system": [b for b in running if any(b.startswith(p) for p in system_prefixes)],
+        "skipped": skipped,
     }
 
 
