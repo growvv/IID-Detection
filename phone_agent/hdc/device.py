@@ -309,6 +309,49 @@ def launch_app(
     return True
 
 
+def kill_app_by_swipe(
+    device_id: str | None = None,
+    screen_width: int = 1216,
+    screen_height: int = 2688,
+    delay: float = 0.5,
+) -> None:
+    """
+    Kill the current app by swiping up from bottom center, holding, then tapping delete icon.
+
+    Args:
+        device_id: Optional HDC device ID.
+        screen_width: Screen width in pixels.
+        screen_height: Screen height in pixels.
+        delay: Delay in seconds between actions.
+    """
+    hdc_prefix = _get_hdc_prefix(device_id)
+
+    # Step 1: Swipe up from very bottom center to middle
+    start_x = int(screen_width * 0.5)
+    start_y = int(screen_height * 0.996)  # Very bottom
+    end_x = start_x
+    end_y = int(screen_height * 0.8)  # bottom to Middle
+
+    _run_hdc_command(
+        hdc_prefix + [
+            "shell", "uitest", "uiInput", "swipe",
+            str(start_x), str(start_y), str(end_x), str(end_y), "500"
+        ],
+        capture_output=True,
+    )
+    time.sleep(delay+1)
+
+    # Step 2: Tap delete icon at bottom center
+    delete_x = int(screen_width * 0.5)
+    delete_y = int(screen_height * 0.9)
+
+    _run_hdc_command(
+        hdc_prefix + ["shell", "uitest", "uiInput", "click", str(delete_x), str(delete_y)],
+        capture_output=True,
+    )
+    time.sleep(delay)
+
+
 def _get_hdc_prefix(device_id: str | None) -> list:
     """Get HDC command prefix with optional device specifier."""
     if device_id:

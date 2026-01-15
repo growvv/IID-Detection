@@ -34,6 +34,22 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from phone_agent.hdc.device import kill_app_by_swipe
+
+HARMONY_OS_APPS_IMPORTANT: list[str] = [
+    "com.alipay.mobile.client",            # 支付宝 (Alipay)
+    "com.tencent.wechat",                  # 微信 (WeChat - 官方正式包名)
+    "com.taobao.taobao4hmos",             # 淘宝 (Taobao)
+    "com.jd.hm.mall",                     # 京东 (JD.com)
+    "com.meituan.hmeituan",               # 美团 (Meituan)
+    "ss.hm.ugc.aweme",                  # 抖音 (Douyin/TikTok)
+    "ss.hm.article.news",             # 今日头条 (Toutiao)
+    "com.xingin.xhs_hos",            # 小红书 (Xiaohongshu/Red)
+    "yylx.danmaku.bili",             # 哔哩哔哩 (Bilibili)
+    "com.amap.hmapp",                # 高德地图 (Amap/Gaode)
+]
+
+
 HARMONY_OS_APPS: list[str] = [
     # Shopping & E-commerce (购物与电商)
     "com.jd.hm.mall",                # 京东 (JD.com)
@@ -302,8 +318,16 @@ def get_running_bundles(device_id: str | None) -> list[str]:
     return bundles
 
 
-def kill_all_running_apps(device_id: str | None, exclude_bundles: list[str] | None = None) -> dict[str, Any]:
-    """Kill running apps that are in HARMONY_OS_APPS list."""
+def kill_all_running_apps(device_id: str | None, exclude_bundles: list[str] | None = None, use_swipe: bool = True, screen_width: int = 1216, screen_height: int = 2688) -> dict[str, Any]:
+    """Kill running apps that are in HARMONY_OS_APPS list.
+
+    Args:
+        device_id: HDC device ID.
+        exclude_bundles: Bundles to skip.
+        use_swipe: If True, also use swipe gesture to kill apps from recent apps view.
+        screen_width: Screen width for swipe gesture.
+        screen_height: Screen height for swipe gesture.
+    """
     exclude_bundles = exclude_bundles or []
     # Only kill apps that are in our test list
     target_bundles = set(HARMONY_OS_APPS + HARMONY_OS_APPS_SUPPLEMENT)
@@ -332,6 +356,13 @@ def kill_all_running_apps(device_id: str | None, exclude_bundles: list[str] | No
                 failed.append(bundle)
         except Exception:
             failed.append(bundle)
+
+    # Also use swipe gesture to kill apps from recent apps view
+    if use_swipe:
+        try:
+            kill_app_by_swipe(device_id, screen_width, screen_height)
+        except Exception:
+            pass
 
     return {
         "running_before": running,
@@ -632,6 +663,16 @@ def parse_args() -> argparse.Namespace:
         "--shuffle-tasks",
         action="store_true",
         help="Shuffle all generated tasks across apps and execute in random order (no loss/dup).",
+    )
+    p.add_argument(
+        "--clear-before-task",
+        action="store_true",
+        help="Clear background apps before each task (default: disabled).",
+    )
+    p.add_argument(
+        "--clear-between-apps",
+        action="store_true",
+        help="Clear background apps when switching to a different app (only when shuffle is off, default: disabled).",
     )
     p.add_argument("--runs-root", default=str((REPO_ROOT / "docs/deploy/web_runs").resolve()))
     p.add_argument("--dry-run", action="store_true", help="Only generate tasks + report placeholders, do not execute.")
@@ -948,6 +989,7 @@ def main() -> int:
     # Key: bundle_name, Value: set of pixel_map_id already reported.
     seen_issue_keys_by_bundle: dict[str, set[str]] = {}
 
+    prev_bundle: str | None = None
     for run_no, (bundle, idx, task) in enumerate(execution_plan, start=1):
         if True:
             ability = APP_ABILITIES.get(bundle, "EntryAbility")
@@ -1008,11 +1050,14 @@ def main() -> int:
             )
             log(f"[run {run_no}/{total_runs}] events_path={events_path} meta_path={meta_path} files_dir={files_dir}")
 
-            # Kill all running apps before launching the target app
-            kill_info = kill_all_running_apps(device_id)
-            if kill_info.get("killed"):
-                log(f"[run {run_no}/{total_runs}] killed {len(kill_info['killed'])} apps: {kill_info['killed'][:5]}{'...' if len(kill_info['killed']) > 5 else ''}")
-            persist_event({"type": "kill_apps", "ts": now_ts(), **kill_info})
+            # Decide whether to kill background apps
+            should_kill = args.clear_before_task or (args.clear_between_apps and not args.shuffle_tasks and prev_bundle is not None and prev_bundle != bundle)
+            if should_kill:
+                kill_info = kill_all_running_apps(device_id)
+                if kill_info.get("killed"):
+                    log(f"[run {run_no}/{total_runs}] killed {len(kill_info['killed'])} apps: {kill_info['killed'][:5]}{'...' if len(kill_info['killed']) > 5 else ''}")
+                persist_event({"type": "kill_apps", "ts": now_ts(), **kill_info})
+            prev_bundle = bundle
 
             launch_info = launch_by_bundle(bundle=bundle, device_id=device_id, ability=ability, delay_s=delay_s)
             persist_event({"type": "launch", "ts": now_ts(), "bundle": bundle, "ability": ability, **launch_info})
