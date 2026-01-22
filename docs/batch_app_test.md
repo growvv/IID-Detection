@@ -10,6 +10,7 @@
 
 - 每个 app 生成 10 条低重复度任务（尽量覆盖主要场景）
 - 使用 `bundleName` 启动：`hdc shell aa start -b <bundle> -a <ability>`
+- 默认 app 列表可用 `--apps-scope important|all` 切换（默认 `important`）
 - `max_steps=20`
 - `delays=0` 秒（默认不额外等待；可用 `--delays` 设置，兼容旧参数 `--delay`）
 - 运行记录写入（按批次组织）：`docs/deploy/web_runs/<batch_ts>/<bundle_no_com>_t/taskXX/`
@@ -49,6 +50,13 @@ python scripts/batch_harmony_app_tester.py \
   --delays 0
 ```
 
+多个 app 可用空格分隔（或逗号分隔）：
+
+```bash
+python scripts/batch_harmony_app_tester.py --apps com.a com.b
+python scripts/batch_harmony_app_tester.py --apps com.a,com.b
+```
+
 通用探索模式（模型驱动，任务可留空由脚本生成）：
 
 ```bash
@@ -83,13 +91,24 @@ python scripts/batch_traversal_modes.py \
   --modes explore,monkey
 ```
 
-跑默认内置列表（量很大，可能耗时很久）：
+跑内置重要列表（默认，量较小）：
 
 ```bash
 python scripts/batch_harmony_app_tester.py \
   --mode task \
   --base-url http://211.71.15.50:8100/v1 \
   --model autoglm-phone-9b \
+  --delays 0
+```
+
+跑内置全量列表（量较大，可能耗时很久）：
+
+```bash
+python scripts/batch_harmony_app_tester.py \
+  --mode task \
+  --base-url http://211.71.15.50:8100/v1 \
+  --model autoglm-phone-9b \
+  --apps-scope all \
   --delays 0
 ```
 

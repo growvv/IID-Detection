@@ -11,10 +11,12 @@ def run_commands():
     cmd1 = [
         python_exe, "scripts/batch_harmony_app_tester.py",
         "--mode", "monkey",
-        "--tasks-per-app", "5",
+        "--tasks-per-app", "10",
         "--max-steps", "100",
-        "--delays", "1",
-        "--shuffle-tasks"
+        "--delays", "2",
+        "--shuffle-tasks",
+        "--clear-before-task",
+        "--clear-between-apps"
         # "--dry-run"  # This flag indicates no actual actions will be performed
     ]
 
@@ -22,10 +24,13 @@ def run_commands():
     cmd2 = [
         python_exe, "scripts/batch_harmony_app_tester.py",
         "--mode", "explore",
-        "--tasks-per-app", "5",
-        "--max-steps", "100",
-        "--delays", "1",
-        "--shuffle-tasks"
+        "--apps", "com.taobao.taobao4hmos", "com.ss.hm.article.news", "com.xingin.xhs_hos", "yylx.danmaku.bili", "com.sankuai.hmeituan", "com.ss.hm.ugc.aweme", "com.tencent.wechat",
+        "--tasks-per-app", "10",
+        "--max-steps", "20",
+        "--delays", "2",
+        "--shuffle-tasks",
+        "--clear-before-task",
+        "--clear-between-apps"
         # "--dry-run"  # This flag indicates no actual actions will be performed
     ]
 
@@ -33,23 +38,26 @@ def run_commands():
     cmd3 = [
         python_exe, "scripts/batch_harmony_app_tester.py",
         "--mode", "task",
-        "--tasks-per-app", "5",
-        "--max-steps", "100",
-        "--delays", "1",
-        "--shuffle-tasks"
+        "--apps", "com.ss.hm.article.news", "com.xingin.xhs_hos", "yylx.danmaku.bili", "com.amap.hmapp",
+        "--tasks-per-app", "10",
+        "--max-steps", "20",
+        "--delays", "2",
+        "--shuffle-tasks",
+        "--clear-before-task",
+        "--clear-between-apps"
         # "--dry-run"  # This flag indicates no actual actions will be performed
     ]
 
     try:
         print("========== STARTING TASK 1: MONKEY MODE ==========")
         # check=True ensures that if the first command fails, the script stops and throws an error
-        subprocess.run(cmd1, check=True)
+        # subprocess.run(cmd1, check=True)
         
         print("\n========== TASK 1 FINISHED. STARTING TASK 2: EXPLORE MODE ==========")
         subprocess.run(cmd2, check=True)
 
         print("\n========== TASK 2 FINISHED. STARTING TASK 3: TASK MODE ==========")
-        subprocess.run(cmd3, check=True)
+        # subprocess.run(cmd3, check=True)
         
         print("\n========== ALL TASKS COMPLETED SUCCESSFULLY ==========")
 

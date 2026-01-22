@@ -34,16 +34,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from phone_agent.hdc.device import kill_app_by_swipe
-
 HARMONY_OS_APPS_IMPORTANT: list[str] = [
     "com.alipay.mobile.client",            # 支付宝 (Alipay)
     "com.tencent.wechat",                  # 微信 (WeChat - 官方正式包名)
     "com.taobao.taobao4hmos",             # 淘宝 (Taobao)
     "com.jd.hm.mall",                     # 京东 (JD.com)
-    "com.meituan.hmeituan",               # 美团 (Meituan)
-    "ss.hm.ugc.aweme",                  # 抖音 (Douyin/TikTok)
-    "ss.hm.article.news",             # 今日头条 (Toutiao)
+    "com.sankuai.hmeituan",               # 美团 (Meituan)
+    "com.ss.hm.ugc.aweme",                # 抖音 (Douyin/TikTok)
+    "com.ss.hm.article.news",             # 今日头条 (Toutiao)
     "com.xingin.xhs_hos",            # 小红书 (Xiaohongshu/Red)
     "yylx.danmaku.bili",             # 哔哩哔哩 (Bilibili)
     "com.amap.hmapp",                # 高德地图 (Amap/Gaode)
@@ -179,38 +177,57 @@ HARMONY_OS_APPS: list[str] = [
     "com.sinovatech.unicom.ha",      # 中国联通 (China Unicom)
 ]
 
-HARMONY_OS_APPS_SUPPLEMENT: list[str] = [
-    # Social & Communication (社交与通讯)
-    "com.tencent.wechat",            # 微信 (WeChat - 官方正式包名，区别于之前的 cn.icheny.wechat)
-    "com.douban.frodo.hap",          # 豆瓣 (Douban)
-
-    # Travel & Transport (出行与旅游)
-    "com.chinarailway.ticketingHM",  # 铁路12306 (China Railway - 核心刚需)
-    "com.airchina.harmonynext",      # 中国国航 (Air China)
-
-    # Finance & Banking (金融与银行)
-    "com.unionpay.hmos.wallet",      # 云闪付 (UnionPay)
-    "com.hexin.hmn.sjcg",            # 同花顺 (Tonghuashun - 股票证券)
-    "com.eastmoney.hmn.berlin",      # 东方财富 (East Money - 财经证券)
-
-    # Office & Productivity (办公与效率)
-    "com.tencent.wework.hmos",       # 企业微信 (WeCom / WeChat Work)
-
-    # Video, Music & Entertainment (影音娱乐)
-    "com.mgtv.phone",                # 芒果TV (Mango TV)
-    # "com.legado.app",                # 阅读 (Legado - 开源小说阅读器)
-    # "com.eternaljust.msea.huawei",   # 第五人格 (Identity V - 游戏)
-
-    # Life & Local Services (生活服务)
-    # "com.lianjia.hongmeng",          # 链家 (Lianjia - 房产)
-    # "com.cmcc.DigitalHome",          # 和家亲 (Hejiaqin - 中国移动智能家居)
-
-    # Tools & System (工具与系统)
-    # "com.chinamobile.cmcc",          # 中国移动 (China Mobile - 营业厅)
-    # "com.wifi.hm",                   # WiFi万能钥匙 (WiFi Master)
-]
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+# Cache whether `aa start -W` is supported (varies by HarmonyOS version/device).
+_AA_START_WAIT_SUPPORTED_BY_DEVICE: dict[str, bool] = {}
+
+
+def get_builtin_bundles(apps_scope: str) -> list[str]:
+    """Return built-in app bundles list for a given scope.
+
+    apps_scope:
+      - "important": HARMONY_OS_APPS_IMPORTANT
+      - "all": HARMONY_OS_APPS
+    """
+    scope = (apps_scope or "").strip().lower()
+    if scope == "all":
+        return list(HARMONY_OS_APPS)
+    return list(HARMONY_OS_APPS_IMPORTANT)
+
+
+def _device_preference_rank(device_id: str) -> int:
+    d = (device_id or "").strip()
+    if d.startswith("127."):
+        return 0
+    if re.match(r"^\d+\.\d+\.\d+\.\d+", d):
+        return 1
+    return 2
+
+
+def _count_installed_bundles_via_bm_dump_all(*, device_id: str, bundles: list[str], timeout_s: int = 25) -> int:
+    """Best-effort score: how many bundles appear in `bm dump -a` output."""
+    cmd = hdc_cmd(device_id, "shell", "bm", "dump", "-a")
+    try:
+        r = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=max(5, int(timeout_s)),
+            encoding="utf-8",
+            errors="ignore",
+        )
+    except Exception:
+        return 0
+    out = (r.stdout or "") + "\n" + (r.stderr or "")
+    if not out.strip():
+        return 0
+    score = 0
+    for b in bundles:
+        if b and b in out:
+            score += 1
+    return score
 
 
 def _redact_secret(value: str, *, keep: int = 3) -> str:
@@ -264,6 +281,26 @@ def normalize_bundle(bundle: str) -> str:
     return bundle.strip()
 
 
+def expand_bundle_args(values: list[str]) -> list[str]:
+    """Expand bundle args that may be comma-separated.
+
+    Supports:
+      - --apps com.a com.b
+      - --apps com.a,com.b
+      - --apps com.a，com.b (Chinese comma)
+      - --apps "com.a com.b" (single arg with spaces)
+    """
+    out: list[str] = []
+    for v in values:
+        s = str(v or "").strip()
+        if not s:
+            continue
+        parts = [p.strip() for p in re.split(r"[\s,，]+", s) if p and p.strip()]
+        if parts:
+            out.extend(parts)
+    return out
+
+
 def safe_run_id(s: str) -> str:
     # Keep compatible with web history routes: /^[a-zA-Z0-9._-]+$/
     s = re.sub(r"[^a-zA-Z0-9._-]+", "_", s)
@@ -298,6 +335,300 @@ def hdc_cmd(device_id: str | None, *args: str) -> list[str]:
     return cmd
 
 
+_FOCUS_WINDOW_RE = re.compile(r"Focus window:\s*(\d+)", re.IGNORECASE)
+_WIN_ID_RE = re.compile(r"\bWinId\s*[:=]\s*(\d+)\b", re.IGNORECASE)
+_BUNDLE_NAME_RE = re.compile(r"\bbundleName\s*[:=]\s*([A-Za-z0-9._-]+)\b")
+_AA_MISSION_START_RE = re.compile(r"^\s*Mission ID #", re.IGNORECASE)
+_AA_BUNDLE_BRACKET_RE = re.compile(r"\bbundle name\s*\[([^\]]+)\]", re.IGNORECASE)
+_AA_MAIN_NAME_RE = re.compile(r"\bmain name\s*\[([^\]]+)\]", re.IGNORECASE)
+_AA_STATE_FOREGROUND_RE = re.compile(r"\bstate\s*#FOREGROUND\b", re.IGNORECASE)
+_AA_MISSION_NAME_RE = re.compile(
+    r"mission name\s*#\[\s*#(?P<bundle>[^:]+):(?P<module>[^:]*):(?P<ability>[^\]]+)\]",
+    re.IGNORECASE,
+)
+
+_SHARE_SCREENSHOT_KEYWORDS: tuple[str, ...] = (
+    "分享截屏",
+    "保存图片",
+    "找相似",
+)
+
+# Apps known to show "share screenshot" overlays that can block subsequent actions.
+_SHARE_POPUP_GUARD_BUNDLES: set[str] = {
+    "com.taobao.taobao4hmos",
+}
+
+
+def _parse_focus_bundle_from_wms_output(text: str) -> str | None:
+    out = text or ""
+    m = _FOCUS_WINDOW_RE.search(out)
+    focus_id = m.group(1) if m else None
+
+    if focus_id:
+        current_win_id: str | None = None
+        in_focus = False
+        for line in out.splitlines():
+            m_id = _WIN_ID_RE.search(line)
+            if m_id:
+                current_win_id = m_id.group(1)
+                in_focus = current_win_id == focus_id
+            if in_focus:
+                m_bundle = _BUNDLE_NAME_RE.search(line)
+                if m_bundle:
+                    return m_bundle.group(1).strip() or None
+
+    for line in out.splitlines():
+        ll = line.lower()
+        if "focus" in ll or "focused" in ll or "current" in ll:
+            m_bundle = _BUNDLE_NAME_RE.search(line)
+            if m_bundle:
+                return m_bundle.group(1).strip() or None
+
+    return None
+
+
+def get_focus_bundle_name(*, device_id: str | None, timeout_s: int = 10) -> str | None:
+    cmd = hdc_cmd(device_id, "shell", "hidumper", "-s", "WindowManagerService", "-a", "-a")
+    try:
+        r = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=max(1, int(timeout_s)),
+            encoding="utf-8",
+            errors="ignore",
+        )
+    except subprocess.TimeoutExpired:
+        return None
+    except Exception:
+        return None
+
+    output = (r.stdout or "") + "\n" + (r.stderr or "")
+    bundle_name = _parse_focus_bundle_from_wms_output(output)
+    if isinstance(bundle_name, str) and bundle_name.strip():
+        return bundle_name.strip()
+
+    # Fallback: dump focus window tree and parse bundleName from the header (heavier).
+    try:
+        from phone_agent.hdc.hidumper import dump_focused_window_tree
+
+        d = dump_focused_window_tree(
+            device_id=device_id,
+            timeout_s=min(30, max(5, int(timeout_s))),
+        )
+        if d and d.content:
+            m2 = _BUNDLE_NAME_RE.search(d.content)
+            if m2:
+                return m2.group(1).strip()
+    except Exception:
+        pass
+    return None
+
+
+def _parse_foreground_mission_from_aa_dump_l(text: str) -> tuple[str | None, str | None, str | None]:
+    current_bundle: str | None = None
+    current_main: str | None = None
+    current_mission_bundle: str | None = None
+    current_mission_module: str | None = None
+    current_mission_ability: str | None = None
+    current_is_foreground = False
+
+    def _commit() -> tuple[str | None, str | None, str | None] | None:
+        if not current_is_foreground:
+            return None
+        bundle = current_bundle or current_mission_bundle
+        if not (isinstance(bundle, str) and bundle.strip()):
+            return None
+        ability = current_main or current_mission_ability
+        module = current_mission_module
+        return bundle.strip(), (ability.strip() if isinstance(ability, str) and ability.strip() else None), (
+            module.strip() if isinstance(module, str) and module.strip() else None
+        )
+
+    for raw in (text or "").splitlines():
+        line = raw.rstrip("\n")
+        if _AA_MISSION_START_RE.match(line):
+            committed = _commit()
+            if committed:
+                return committed
+            current_bundle = None
+            current_main = None
+            current_mission_bundle = None
+            current_mission_module = None
+            current_mission_ability = None
+            current_is_foreground = False
+            m = _AA_MISSION_NAME_RE.search(line)
+            if m:
+                current_mission_bundle = (m.group("bundle") or "").strip() or None
+                current_mission_module = (m.group("module") or "").strip() or None
+                current_mission_ability = (m.group("ability") or "").strip() or None
+            continue
+
+        m_bundle = _AA_BUNDLE_BRACKET_RE.search(line)
+        if m_bundle:
+            current_bundle = (m_bundle.group(1) or "").strip() or None
+        m_main = _AA_MAIN_NAME_RE.search(line)
+        if m_main:
+            current_main = (m_main.group(1) or "").strip() or None
+        if _AA_STATE_FOREGROUND_RE.search(line):
+            current_is_foreground = True
+
+    committed = _commit()
+    if committed:
+        return committed
+    return None, None, None
+
+
+def get_foreground_mission(*, device_id: str | None, timeout_s: int = 10) -> tuple[str | None, str | None, str | None]:
+    cmd = hdc_cmd(device_id, "shell", "aa", "dump", "-l")
+    try:
+        r = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=max(1, int(timeout_s)),
+            encoding="utf-8",
+            errors="ignore",
+        )
+    except subprocess.TimeoutExpired:
+        return None, None, None
+    except Exception:
+        return None, None, None
+
+    output = (r.stdout or "") + "\n" + (r.stderr or "")
+    return _parse_foreground_mission_from_aa_dump_l(output)
+
+
+def bm_dump_bundle_json(*, bundle: str, device_id: str | None, timeout_s: int = 20) -> tuple[dict[str, Any] | None, str]:
+    cmd = hdc_cmd(device_id, "shell", "bm", "dump", "-n", bundle)
+    try:
+        r = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=max(1, int(timeout_s)),
+            encoding="utf-8",
+            errors="ignore",
+        )
+    except subprocess.TimeoutExpired:
+        return None, "bm_dump_timeout"
+    except Exception as e:
+        return None, f"bm_dump_exception:{type(e).__name__}:{e}"
+
+    out = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+    if not out:
+        return None, "bm_dump_empty"
+    if "error:" in out.lower() and "{" not in out:
+        return None, out.splitlines()[0].strip()
+
+    i = out.find("{")
+    j = out.rfind("}")
+    if i < 0 or j < 0 or j <= i:
+        return None, "bm_dump_no_json"
+    try:
+        return json.loads(out[i : j + 1]), ""
+    except Exception as e:
+        return None, f"bm_dump_json_parse_error:{type(e).__name__}:{e}"
+
+
+def infer_main_ability_and_module(bm_info: dict[str, Any]) -> tuple[str | None, str | None]:
+    modules = bm_info.get("hapModuleInfos") if isinstance(bm_info, dict) else None
+    if not isinstance(modules, list):
+        modules = []
+
+    def _clean_module_name(v: Any) -> str | None:
+        return v.strip() if isinstance(v, str) and v.strip() else None
+
+    def _ability_names(abilities: Any) -> set[str]:
+        if not isinstance(abilities, list):
+            return set()
+        names: set[str] = set()
+        for a in abilities:
+            if not isinstance(a, dict):
+                continue
+            n = a.get("name")
+            if isinstance(n, str) and n.strip():
+                names.add(n.strip())
+        return names
+
+    # Prefer module's mainAbility/mainElementName only when it matches an actual ability name.
+    for m in modules:
+        if not isinstance(m, dict):
+            continue
+        abilities = m.get("abilityInfos")
+        main_ability = m.get("mainAbility") or m.get("mainElementName")
+        if isinstance(main_ability, str) and main_ability.strip():
+            if main_ability.strip() in _ability_names(abilities):
+                return main_ability.strip(), _clean_module_name(m.get("moduleName"))
+
+    # Fallback: score candidates from abilityInfos (prefer launcher/visible/PAGE).
+    scored: list[tuple[int, str, str | None]] = []
+    for m in modules:
+        if not isinstance(m, dict):
+            continue
+        module_name = _clean_module_name(m.get("moduleName"))
+        abilities = m.get("abilityInfos")
+        if not isinstance(abilities, list):
+            continue
+        for a in abilities:
+            if not isinstance(a, dict):
+                continue
+            name = a.get("name")
+            if not (isinstance(name, str) and name.strip()):
+                continue
+            ability_name = name.strip()
+
+            # HarmonyOS bm dump uses "type" in some versions and "abilityType" in others.
+            ability_type = a.get("type")
+            if ability_type is None:
+                ability_type = a.get("abilityType")
+
+            visible = a.get("visible")
+            is_launcher = a.get("isLauncherAbility") is True
+
+            score = 0
+            if is_launcher:
+                score += 100
+            if visible is True:
+                score += 10
+            if ability_type == 1:
+                score += 3
+            if ability_name == "EntryAbility":
+                score += 5
+
+            scored.append((score, ability_name, module_name))
+
+    if scored:
+        scored.sort(key=lambda t: (-t[0], t[1]))
+        _score, best_ability, best_module = scored[0]
+        return best_ability, best_module
+
+    return None, None
+
+
+def find_module_for_ability(bm_info: dict[str, Any] | None, ability: str | None) -> str | None:
+    if not (isinstance(bm_info, dict) and isinstance(ability, str) and ability.strip()):
+        return None
+    want = ability.strip()
+    modules = bm_info.get("hapModuleInfos")
+    if not isinstance(modules, list):
+        return None
+    for m in modules:
+        if not isinstance(m, dict):
+            continue
+        module_name = m.get("moduleName")
+        abilities = m.get("abilityInfos")
+        if not isinstance(abilities, list):
+            continue
+        for a in abilities:
+            if not isinstance(a, dict):
+                continue
+            n = a.get("name")
+            if isinstance(n, str) and n.strip() == want:
+                return module_name.strip() if isinstance(module_name, str) and module_name.strip() else None
+    return None
+
+
 def get_running_bundles(device_id: str | None) -> list[str]:
     """Get list of running app bundle names using aa dump -a."""
     cmd = hdc_cmd(device_id, "shell", "aa", "dump", "-a")
@@ -330,7 +661,7 @@ def kill_all_running_apps(device_id: str | None, exclude_bundles: list[str] | No
     """
     exclude_bundles = exclude_bundles or []
     # Only kill apps that are in our test list
-    target_bundles = set(HARMONY_OS_APPS + HARMONY_OS_APPS_SUPPLEMENT)
+    target_bundles = set(HARMONY_OS_APPS_IMPORTANT + HARMONY_OS_APPS)
 
     running = get_running_bundles(device_id)
     killed: list[str] = []
@@ -360,6 +691,8 @@ def kill_all_running_apps(device_id: str | None, exclude_bundles: list[str] | No
     # Also use swipe gesture to kill apps from recent apps view
     if use_swipe:
         try:
+            from phone_agent.hdc.device import kill_app_by_swipe
+
             kill_app_by_swipe(device_id, screen_width, screen_height)
         except Exception:
             pass
@@ -373,61 +706,212 @@ def kill_all_running_apps(device_id: str | None, exclude_bundles: list[str] | No
 
 
 def launch_by_bundle(bundle: str, device_id: str | None, ability: str | None = None, delay_s: float = 1.0) -> dict[str, Any]:
-    ability = ability or "EntryAbility"
-    cmd1 = hdc_cmd(device_id, "shell", "aa", "start", "-b", bundle, "-a", ability)
-    try:
-        r1 = subprocess.run(cmd1, capture_output=True, text=True, timeout=20)
-    except subprocess.TimeoutExpired as e:
-        return {
-            "ok": False,
-            "cmd": cmd1,
-            "returncode": None,
-            "stdout": (e.stdout or "") if isinstance(e.stdout, str) else "",
-            "stderr": f"launch_timeout_20s",
-        }
-    if r1.returncode == 0:
-        time.sleep(delay_s)
-        return {
-            "ok": True,
-            "cmd": cmd1,
-            "returncode": r1.returncode,
-            "stdout": r1.stdout,
-            "stderr": r1.stderr,
-        }
+    def _normalize_output(stdout: str | None, stderr: str | None) -> str:
+        return (stdout or "").strip() + ("\n" if (stdout or "").strip() and (stderr or "").strip() else "") + (stderr or "").strip()
 
-    # Fallback: some systems may accept starting without explicit ability.
-    cmd2 = hdc_cmd(device_id, "shell", "aa", "start", "-b", bundle)
-    try:
-        r2 = subprocess.run(cmd2, capture_output=True, text=True, timeout=20)
-    except subprocess.TimeoutExpired as e:
-        return {
-            "ok": False,
-            "cmd": cmd2,
-            "returncode": None,
-            "stdout": (e.stdout or "") if isinstance(e.stdout, str) else "",
-            "stderr": f"launch_timeout_20s",
-        }
-    time.sleep(delay_s)
+    def _looks_like_wait_flag_unsupported(output: str) -> bool:
+        low = (output or "").lower()
+        return ("unknown option" in low) or ("unrecognized option" in low)
+
+    preferred_ability = (ability or "EntryAbility").strip() or "EntryAbility"
+    bm_info, bm_err = bm_dump_bundle_json(bundle=bundle, device_id=device_id, timeout_s=20)
+    bm_main_ability, bm_main_module = (infer_main_ability_and_module(bm_info) if bm_info else (None, None))
+    preferred_module = find_module_for_ability(bm_info, preferred_ability) or bm_main_module
+
+    candidates: list[tuple[str, str | None, str]] = []
+    seen: set[tuple[str, str | None]] = set()
+
+    def _add_candidate(a: str | None, m: str | None, source: str) -> None:
+        if not (isinstance(a, str) and a.strip()):
+            return
+        aa = a.strip()
+        mm = m.strip() if isinstance(m, str) and m.strip() else None
+        key = (aa, mm)
+        if key in seen:
+            return
+        seen.add(key)
+        candidates.append((aa, mm, source))
+
+    _add_candidate(preferred_ability, preferred_module, "app_abilities")
+    _add_candidate(bm_main_ability, bm_main_module, "bm_main")
+    if preferred_ability != "EntryAbility":
+        _add_candidate("EntryAbility", find_module_for_ability(bm_info, "EntryAbility") or bm_main_module, "fallback_entry")
+
+    attempts: list[dict[str, Any]] = []
+    last_focus: str | None = None
+    last_fg_bundle: str | None = None
+    last_fg_ability: str | None = None
+    last_fg_module: str | None = None
+    device_key = (device_id or "").strip()
+    cached_wait_supported = _AA_START_WAIT_SUPPORTED_BY_DEVICE.get(device_key)
+    for cand_ability, cand_module, source in candidates:
+        base_cmd = hdc_cmd(device_id, "shell", "aa", "start", "-a", cand_ability, "-b", bundle) + (
+            ["-m", cand_module] if cand_module else []
+        )
+        cmd_variants: list[list[str]]
+        if cached_wait_supported is False:
+            cmd_variants = [base_cmd]
+        else:
+            cmd_variants = [base_cmd + ["-W"], base_cmd]
+
+        for cmd in cmd_variants:
+            fg_bundle: str | None = None
+            fg_ability: str | None = None
+            fg_module: str | None = None
+            try:
+                r = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                    encoding="utf-8",
+                    errors="ignore",
+                )
+            except subprocess.TimeoutExpired:
+                attempts.append(
+                    {
+                        "cmd": cmd,
+                        "ability": cand_ability,
+                        "module": cand_module,
+                        "source": source,
+                        "ok": False,
+                        "error": "launch_timeout_20s",
+                    }
+                )
+                continue
+            except Exception as e:
+                attempts.append(
+                    {
+                        "cmd": cmd,
+                        "ability": cand_ability,
+                        "module": cand_module,
+                        "source": source,
+                        "ok": False,
+                        "error": f"launch_exception:{type(e).__name__}:{e}",
+                    }
+                )
+                continue
+
+            out = _normalize_output(r.stdout, r.stderr)
+            if cmd and cmd[-1] == "-W":
+                if _looks_like_wait_flag_unsupported(out):
+                    _AA_START_WAIT_SUPPORTED_BY_DEVICE[device_key] = False
+                    cached_wait_supported = False
+                    # Continue to the non-`-W` variant.
+                    continue
+                _AA_START_WAIT_SUPPORTED_BY_DEVICE[device_key] = True
+                cached_wait_supported = True
+
+            low = out.lower()
+            ok_text = "start ability successfully" in low
+            fail_text = (
+                ("fail:" in low)
+                or ("error:" in low)
+                or ("failed to start ability" in low)
+                or ("error code:" in low)
+                or ("error message:" in low)
+                or ("unknown option" in low)
+            )
+
+            fg_ok = False
+            if not fail_text:
+                for _ in range(10):
+                    time.sleep(0.25)
+                    fg_bundle, fg_ability, fg_module = get_foreground_mission(device_id=device_id, timeout_s=10)
+                    if fg_bundle == bundle:
+                        fg_ok = True
+                        break
+
+            last_fg_bundle, last_fg_ability, last_fg_module = fg_bundle, fg_ability, fg_module
+
+            # Keep focus window as a debug signal (system dialogs may be focused instead of the app).
+            last_focus = get_focus_bundle_name(device_id=device_id, timeout_s=8)
+            ok = fg_ok or (not fail_text and ok_text and (fg_bundle is None)) or (not fail_text and last_focus == bundle)
+            attempts.append(
+                {
+                    "cmd": cmd,
+                    "returncode": r.returncode,
+                    "stdout": (r.stdout or "").strip(),
+                    "stderr": (r.stderr or "").strip(),
+                    "output": out,
+                    "ability": cand_ability,
+                    "module": cand_module,
+                    "source": source,
+                    "ok_text": ok_text,
+                    "fail_text": fail_text,
+                    "focus_bundle": last_focus,
+                    "foreground_bundle": fg_bundle,
+                    "foreground_ability": fg_ability,
+                    "foreground_module": fg_module,
+                    "ok": ok,
+                }
+            )
+            if ok:
+                time.sleep(max(0.0, float(delay_s)))
+                return {
+                    "ok": True,
+                    "bundle": bundle,
+                    "ability": cand_ability,
+                    "module": cand_module,
+                    "focus_bundle": last_focus,
+                    "foreground_bundle": fg_bundle,
+                    "foreground_ability": fg_ability,
+                    "foreground_module": fg_module,
+                    "bm_main_ability": bm_main_ability,
+                    "bm_main_module": bm_main_module,
+                    "bm_error": bm_err,
+                    "attempts": attempts,
+                }
+
     return {
-        "ok": r2.returncode == 0,
-        "cmd": cmd2 if r2.returncode == 0 else cmd1,
-        "returncode": r2.returncode,
-        "stdout": (r1.stdout or "") + (r2.stdout or ""),
-        "stderr": (r1.stderr or "") + (r2.stderr or ""),
-        "attempts": [
-            {"cmd": cmd1, "returncode": r1.returncode, "stdout": r1.stdout, "stderr": r1.stderr},
-            {"cmd": cmd2, "returncode": r2.returncode, "stdout": r2.stdout, "stderr": r2.stderr},
-        ],
+        "ok": False,
+        "bundle": bundle,
+        "ability": preferred_ability,
+        "module": preferred_module,
+        "focus_bundle": last_focus,
+        "foreground_bundle": last_fg_bundle,
+        "foreground_ability": last_fg_ability,
+        "foreground_module": last_fg_module,
+        "bm_main_ability": bm_main_ability,
+        "bm_main_module": bm_main_module,
+        "bm_error": bm_err,
+        "attempts": attempts,
     }
 
 
-def detect_hdc_device() -> str:
+def detect_hdc_device(preferred_bundles: list[str] | None = None) -> str:
     from phone_agent.hdc import list_devices as hdc_list_devices
 
     devices = hdc_list_devices()
     if not devices:
         raise RuntimeError("No HDC devices found (hdc list targets is empty).")
-    return devices[0].device_id
+
+    device_ids = [d.device_id for d in devices if getattr(d, "device_id", None)]
+    if not device_ids:
+        raise RuntimeError("No HDC devices found (device list is empty).")
+    if len(device_ids) == 1:
+        return device_ids[0]
+
+    bundles = [normalize_bundle(b) for b in (preferred_bundles or [])]
+    bundles = [b for b in bundles if b]
+    seen: set[str] = set()
+    uniq_bundles: list[str] = []
+    for b in bundles:
+        if b in seen:
+            continue
+        seen.add(b)
+        uniq_bundles.append(b)
+
+    if uniq_bundles:
+        scored: list[tuple[int, int, str]] = []
+        for did in device_ids:
+            score = _count_installed_bundles_via_bm_dump_all(device_id=did, bundles=uniq_bundles, timeout_s=25)
+            scored.append((score, _device_preference_rank(did), did))
+        scored.sort(key=lambda t: (-t[0], -t[1], t[2]))
+        return scored[0][2]
+
+    device_ids.sort(key=lambda did: (-_device_preference_rank(did), str(did)))
+    return device_ids[0]
 
 
 def categorize_bundle(bundle: str) -> str:
@@ -627,10 +1111,54 @@ def parse_args() -> argparse.Namespace:
         help="Traversal mode: task=predefined tasks; explore=generic exploration prompt; monkey=random layout-based actions.",
     )
     p.add_argument("--device-id", default=os.getenv("PHONE_AGENT_DEVICE_ID"))
-    p.add_argument("--apps", nargs="*", default=None, help="Bundle names to test (space-separated). Default: built-in list")
+    p.add_argument(
+        "--apps",
+        nargs="*",
+        default=None,
+        help="Bundle names to test (space-separated or comma-separated). Default: built-in list",
+    )
+    p.add_argument(
+        "--apps-scope",
+        choices=["important", "all"],
+        default=os.getenv("PHONE_AGENT_APPS_SCOPE", "important"),
+        help="Built-in app list when --apps is omitted: important=HARMONY_OS_APPS_IMPORTANT; all=HARMONY_OS_APPS.",
+    )
     p.add_argument("--max-apps", type=int, default=0, help="Limit number of apps (0 means no limit).")
     p.add_argument("--tasks-per-app", type=int, default=10)
     p.add_argument("--max-steps", type=int, default=20)
+    p.add_argument(
+        "--check-launch",
+        action="store_true",
+        help="Only verify launching each built-in app bundle and write a report, then exit.",
+    )
+    p.add_argument(
+        "--recover-back-n",
+        type=int,
+        default=int(os.getenv("PHONE_AGENT_RECOVER_BACK_N", "3")),
+        help="If focus leaves the target app (task/monkey/explore), press Back N times then relaunch (default 3).",
+    )
+    p.add_argument(
+        "--recover-max-attempts",
+        type=int,
+        default=int(os.getenv("PHONE_AGENT_RECOVER_MAX_ATTEMPTS", "3")),
+        help="Max recovery attempts per step when focus leaves the target app (default 3).",
+    )
+    p.add_argument(
+        "--recover-check-timeout-s",
+        type=int,
+        default=int(os.getenv("PHONE_AGENT_RECOVER_CHECK_TIMEOUT_S", "10")),
+        help="Timeout seconds for checking current focus bundle via hidumper (default 10).",
+    )
+    p.add_argument(
+        "--debug-focus-drift",
+        action="store_true",
+        help="Verbose logging for focus/foreground drift checks and recovery (task/monkey/explore).",
+    )
+    p.add_argument(
+        "--no-guard-share-popup",
+        action="store_true",
+        help="Disable Taobao share-screenshot popup guard (HDC only).",
+    )
     p.add_argument("--image-size-analyze", action="store_true", help="Enable per-step image size misuse analysis (hidumper).")
     p.add_argument("--no-image-size-analyze", action="store_true", help="Disable per-step image size misuse analysis.")
     p.add_argument(
@@ -698,7 +1226,8 @@ def main() -> int:
         random.seed(args.seed)
 
     mode = str(getattr(args, "mode", "task") or "task").strip().lower()
-    need_model = mode in ("task", "explore")
+    check_launch = bool(getattr(args, "check_launch", False))
+    need_model = (not check_launch) and mode in ("task", "explore")
 
     if need_model and not args.base_url:
         print("Missing --base-url (or set PHONE_AGENT_BASE_URL in .env)", file=sys.stderr)
@@ -723,7 +1252,176 @@ def main() -> int:
     os.environ["PHONE_AGENT_LAUNCH_DELAY"] = str(delay_s)
     os.environ["PHONE_AGENT_TEXT_INPUT_DELAY"] = str(delay_s)
 
-    bundles = [normalize_bundle(b) for b in (args.apps if args.apps else  HARMONY_OS_APPS_SUPPLEMENT)]
+    if check_launch:
+        from phone_agent.config.apps_harmonyos import APP_ABILITIES
+
+        check_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+        out_dir = REPO_ROOT / "docs/deploy/batch_app_test"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        json_path = out_dir / f"launch_check_{check_id}.json"
+        md_path = out_dir / f"launch_check_{check_id}.md"
+
+        check_bundles = [
+            normalize_bundle(b)
+            for b in expand_bundle_args(
+                (
+                args.apps
+                if args.apps
+                else get_builtin_bundles(args.apps_scope)
+                )
+            )
+        ]
+        check_bundles = [b for b in check_bundles if b]
+
+        # De-duplicate while preserving order.
+        seen_check: set[str] = set()
+        uniq_check: list[str] = []
+        for b in check_bundles:
+            if b in seen_check:
+                continue
+            seen_check.add(b)
+            uniq_check.append(b)
+        check_bundles = uniq_check
+        if args.max_apps and args.max_apps > 0:
+            check_bundles = check_bundles[: args.max_apps]
+
+        device_id = args.device_id or detect_hdc_device(preferred_bundles=check_bundles)
+        rows: list[dict[str, Any]] = []
+        cannot_start: list[str] = []
+        suggest_abilities: dict[str, str] = {}
+
+        for i, bundle in enumerate(check_bundles, start=1):
+            ability_hint = APP_ABILITIES.get(bundle)
+            info = launch_by_bundle(bundle=bundle, device_id=device_id, ability=ability_hint, delay_s=max(1.0, delay_s))
+            ok = bool(info.get("ok"))
+
+            bm_main = info.get("bm_main_ability")
+            if isinstance(bm_main, str) and bm_main.strip():
+                if (not isinstance(ability_hint, str)) or ability_hint.strip() != bm_main.strip():
+                    suggest_abilities[bundle] = bm_main.strip()
+
+            attempts = info.get("attempts") if isinstance(info, dict) else None
+            last_attempt = attempts[-1] if isinstance(attempts, list) and attempts else None
+            last_output = None
+            if isinstance(last_attempt, dict):
+                last_output = last_attempt.get("output") or last_attempt.get("error")
+            if isinstance(last_output, str):
+                last_output = last_output.strip().splitlines()[0] if last_output.strip() else None
+
+            if not ok:
+                cannot_start.append(bundle)
+
+            rows.append(
+                {
+                    "index": i,
+                    "bundle": bundle,
+                    "ok": ok,
+                    "ability_hint": ability_hint,
+                    "bm_main_ability": bm_main,
+                    "bm_main_module": info.get("bm_main_module"),
+                    "used_ability": info.get("ability"),
+                    "used_module": info.get("module"),
+                    "foreground_bundle": info.get("foreground_bundle"),
+                    "foreground_ability": info.get("foreground_ability"),
+                    "foreground_module": info.get("foreground_module"),
+                    "focus_bundle": info.get("focus_bundle"),
+                    "bm_error": info.get("bm_error"),
+                    "last_output": last_output,
+                }
+            )
+
+            print(
+                f"[{i:03d}/{len(check_bundles):03d}] "
+                f"{'PASS' if ok else 'FAIL'} bundle={bundle} "
+                f"ability={rows[-1].get('used_ability') or ''} "
+                f"fg={rows[-1].get('foreground_bundle') or ''} "
+                f"focus={rows[-1].get('focus_bundle') or ''}",
+                flush=True,
+            )
+
+        payload = {
+            "check_id": check_id,
+            "created_at": iso_now(),
+            "device_id": device_id,
+            "total": len(check_bundles),
+            "passed": len([r for r in rows if r.get("ok")]),
+            "failed": len(cannot_start),
+            "cannot_start": cannot_start,
+            "suggest_abilities": suggest_abilities,
+            "rows": rows,
+        }
+        write_json(json_path, payload)
+
+        md_lines: list[str] = []
+        md_lines.append("# Harmony App Launch Check")
+        md_lines.append("")
+        md_lines.append(f"- check_id: {check_id}")
+        md_lines.append(f"- created_at: {payload['created_at']}")
+        md_lines.append(f"- device_id: {device_id}")
+        md_lines.append(f"- total: {payload['total']}")
+        md_lines.append(f"- passed: {payload['passed']}")
+        md_lines.append(f"- failed: {payload['failed']}")
+        md_lines.append("")
+
+        if cannot_start:
+            md_lines.append("## Cannot Start")
+            md_lines.append("")
+            for b in cannot_start:
+                md_lines.append(f"- {b}")
+            md_lines.append("")
+
+        if suggest_abilities:
+            md_lines.append("## Suggested APP_ABILITIES Updates")
+            md_lines.append("")
+            md_lines.append("```python")
+            for b, a in sorted(suggest_abilities.items(), key=lambda x: x[0]):
+                md_lines.append(f'    \"{b}\": \"{a}\",')
+            md_lines.append("```")
+            md_lines.append("")
+
+        md_lines.append("## Details")
+        md_lines.append("")
+        md_lines.append("| # | bundle | status | used_ability | bm_main_ability | fg_bundle | focus_bundle | hint_ability | note |")
+        md_lines.append("|---:|---|---|---|---|---|---|---|")
+        for r in rows:
+            md_lines.append(
+                "| "
+                + str(r.get("index") or 0)
+                + " | "
+                + str(r.get("bundle") or "")
+                + " | "
+                + ("PASS" if r.get("ok") else "FAIL")
+                + " | "
+                + str(r.get("used_ability") or "")
+                + " | "
+                + str(r.get("bm_main_ability") or "")
+                + " | "
+                + str(r.get("foreground_bundle") or "")
+                + " | "
+                + str(r.get("focus_bundle") or "")
+                + " | "
+                + str(r.get("ability_hint") or "")
+                + " | "
+                + str(r.get("last_output") or r.get("bm_error") or "")
+                + " |"
+            )
+        md_lines.append("")
+        md_path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+
+        print(f"Wrote launch check json: {json_path}")
+        print(f"Wrote launch check md: {md_path}")
+        return 0
+
+    bundles = [
+        normalize_bundle(b)
+        for b in expand_bundle_args(
+            (
+            args.apps
+            if args.apps
+            else get_builtin_bundles(args.apps_scope)
+            )
+        )
+    ]
     bundles = [b for b in bundles if b]
     # De-duplicate while preserving order.
     seen: set[str] = set()
@@ -776,19 +1474,43 @@ def main() -> int:
     runs_root.mkdir(parents=True, exist_ok=True)
 
     if args.dry_run:
-        report_path.write_text(
-            "# Batch App Test (dry-run)\n\n"
-            f"- created_at: {iso_now()}\n"
-            f"- mode: {mode}\n"
-            f"- apps: {len(bundles)}\n"
-            f"- shuffle_tasks: {bool(args.shuffle_tasks)}\n"
-            f"- seed: {args.seed or 'default'}\n"
-            f"- tasks_per_app: {args.tasks_per_app}\n"
-            f"- max_steps: {args.max_steps}\n"
-            f"- delay_s: {delay_s}\n\n"
-            "已生成任务计划（未执行）。\n",
-            encoding="utf-8",
-        )
+        args_dump = dict(vars(args))
+        if "apikey" in args_dump:
+            args_dump["apikey"] = _redact_secret(str(args_dump.get("apikey") or ""))
+
+        md_lines: list[str] = []
+        md_lines.append("# Batch App Test (dry-run)")
+        md_lines.append("")
+        md_lines.append(f"- created_at: {iso_now()}")
+        md_lines.append(f"- mode: {mode}")
+        md_lines.append(f"- need_model: {need_model}")
+        md_lines.append(f"- apps_scope: {args.apps_scope}")
+        md_lines.append(f"- apps: {len(bundles)}")
+        md_lines.append(f"- shuffle_tasks: {bool(args.shuffle_tasks)}")
+        md_lines.append(f"- seed: {args.seed or 'default'}")
+        md_lines.append(f"- tasks_per_app: {args.tasks_per_app}")
+        md_lines.append(f"- max_steps: {args.max_steps}")
+        md_lines.append(f"- delay_s: {delay_s}")
+        md_lines.append(f"- runs_root: {runs_root}")
+        md_lines.append(f"- report_path: {report_path}")
+        md_lines.append(f"- tasks_plan_path: {tasks_plan_path}")
+        md_lines.append("")
+
+        md_lines.append("## Apps List")
+        md_lines.append("")
+        for b in bundles:
+            md_lines.append(f"- {b}")
+        md_lines.append("")
+
+        md_lines.append("## Args (Full)")
+        md_lines.append("")
+        md_lines.append("```json")
+        md_lines.append(json.dumps(args_dump, ensure_ascii=False, indent=2, sort_keys=True))
+        md_lines.append("```")
+        md_lines.append("")
+        md_lines.append("已生成任务计划（未执行）。")
+        md_lines.append("")
+        report_path.write_text("\n".join(md_lines), encoding="utf-8")
         print(f"[dry-run] wrote: {report_path}")
         return 0
 
@@ -808,7 +1530,7 @@ def main() -> int:
     set_device_type(DeviceType.HDC)
     set_hdc_verbose(False)
 
-    device_id = args.device_id or detect_hdc_device()
+    device_id = args.device_id or detect_hdc_device(preferred_bundles=bundles)
     model_timeout_s = float(os.getenv("PHONE_AGENT_MODEL_TIMEOUT_S", "120"))
 
     client = None
@@ -1008,6 +1730,14 @@ def main() -> int:
             rng = random.Random(run_seed)
             monkey_cfg = MonkeyConfig()
             recent_bounds: set[tuple[int, int, int, int]] = set()
+            recover_stats: dict[str, Any] = {
+                "drift_events": 0,
+                "recover_attempts": 0,
+                "recover_success": 0,
+                "recover_fail": 0,
+                "recover_back_presses": 0,
+                "drift_records": [],
+            }
 
             meta: dict[str, Any] = {
                 "run_id": run_id,
@@ -1208,6 +1938,411 @@ def main() -> int:
                 f"[run {run_no}/{total_runs}] image_size_summary={image_size_summary_path} all_issues={image_size_all_issues_path} seen={image_size_seen_path}"
             )
 
+            def _detect_share_screenshot_popup(*, timeout_s: int, screen_width: int, screen_height: int) -> dict[str, Any]:
+                """
+                Detect Taobao "share screenshot" overlay via lightweight `uitest dumpLayout`.
+
+                Hidumper can be slow and sometimes blocks input after screencap. The layout JSON is
+                typically much lighter and stable for this particular popup (marker: shareGenImageRoot).
+                """
+                if getattr(args, "no_guard_share_popup", False):
+                    return {"present": False, "hits": [], "method": "layout", "error": None}
+                if bundle not in _SHARE_POPUP_GUARD_BUNDLES:
+                    return {"present": False, "hits": [], "method": "layout", "error": None}
+
+                import tempfile
+
+                timings: dict[str, float] = {}
+                t_all = time.perf_counter()
+
+                def _parse_bounds(bounds: Any) -> tuple[int, int, int, int] | None:
+                    try:
+                        s = str(bounds or "").strip()
+                        if not s.startswith("["):
+                            return None
+                        parts = s.replace("][", ",").replace("[", "").replace("]", "").split(",")
+                        nums = [int(float(x)) for x in parts]
+                        if len(nums) != 4:
+                            return None
+                        l, t, r, b = nums
+                        return (l, t, r, b)
+                    except Exception:
+                        return None
+
+                def _iter_layout_attrs(node: Any):
+                    if isinstance(node, dict):
+                        attrs = node.get("attributes") if isinstance(node.get("attributes"), dict) else {}
+                        yield attrs
+                        children = node.get("children")
+                        if isinstance(children, list):
+                            for ch in children:
+                                yield from _iter_layout_attrs(ch)
+                        return
+                    if isinstance(node, list):
+                        for it in node:
+                            yield from _iter_layout_attrs(it)
+
+                remote = f"/data/local/tmp/autoglm_share_guard_{run_id}_{step_index}_{time.time_ns()}.json"
+                cmd = hdc_cmd(device_id, "shell", "uitest", "dumpLayout", "-i", "-p", remote)
+                t0 = time.perf_counter()
+                r = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=max(1, int(timeout_s)),
+                    encoding="utf-8",
+                    errors="ignore",
+                )
+                timings["dumpLayout_s"] = round(time.perf_counter() - t0, 3)
+                if r.returncode != 0:
+                    msg = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()[-400:]
+                    timings["total_s"] = round(time.perf_counter() - t_all, 3)
+                    return {
+                        "present": False,
+                        "hits": [],
+                        "method": "layout",
+                        "error": f"dumpLayout_failed:{msg}",
+                        "timings_s": timings,
+                    }
+
+                local = Path(tempfile.gettempdir()) / f"autoglm_share_guard_{run_id}_{step_index}_{time.time_ns()}.json"
+                t1 = time.perf_counter()
+                rr = subprocess.run(
+                    hdc_cmd(device_id, "file", "recv", remote, str(local)),
+                    capture_output=True,
+                    text=True,
+                    timeout=max(10, int(timeout_s)),
+                    encoding="utf-8",
+                    errors="ignore",
+                )
+                timings["file_recv_s"] = round(time.perf_counter() - t1, 3)
+                t2 = time.perf_counter()
+                try:
+                    subprocess.run(
+                        hdc_cmd(device_id, "shell", "rm", remote),
+                        capture_output=True,
+                        text=True,
+                        timeout=3,
+                        encoding="utf-8",
+                        errors="ignore",
+                    )
+                except Exception:
+                    pass
+                timings["rm_s"] = round(time.perf_counter() - t2, 3)
+                if rr.returncode != 0 or not local.exists():
+                    msg = ((rr.stdout or "") + "\n" + (rr.stderr or "")).strip()[-400:]
+                    timings["total_s"] = round(time.perf_counter() - t_all, 3)
+                    return {
+                        "present": False,
+                        "hits": [],
+                        "method": "layout",
+                        "error": f"layout_pull_failed:{msg}",
+                        "timings_s": timings,
+                    }
+
+                try:
+                    try:
+                        timings["local_bytes"] = float(local.stat().st_size)
+                    except Exception:
+                        pass
+                    text = local.read_text(encoding="utf-8", errors="replace")
+                finally:
+                    try:
+                        local.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+
+                try:
+                    t3 = time.perf_counter()
+                    data = json.loads(text)
+                    timings["json_parse_s"] = round(time.perf_counter() - t3, 3)
+                except Exception as e:
+                    timings["total_s"] = round(time.perf_counter() - t_all, 3)
+                    return {
+                        "present": False,
+                        "hits": [],
+                        "method": "layout",
+                        "error": f"layout_json_parse_error:{type(e).__name__}:{e}",
+                        "timings_s": timings,
+                    }
+
+                t_detect = time.perf_counter()
+                share_root_seen = False
+                share_root_bounds: tuple[int, int, int, int] | None = None
+                for a in _iter_layout_attrs(data):
+                    idv = str(a.get("id") or "")
+                    key = str(a.get("key") or "")
+                    if idv == "shareGenImageRoot" or key == "shareGenImageRoot":
+                        share_root_seen = True
+                        share_root_bounds = _parse_bounds(a.get("bounds"))
+                        break
+
+                if not share_root_seen:
+                    timings["detect_s"] = round(time.perf_counter() - t_detect, 3)
+                    timings["total_s"] = round(time.perf_counter() - t_all, 3)
+                    return {
+                        "present": False,
+                        "hits": [],
+                        "method": "layout",
+                        "error": None,
+                        "timings_s": timings,
+                    }
+
+                sheet_top = share_root_bounds[3] if share_root_bounds else int(screen_height * 0.75)
+                sheet_top = int(max(0, min(int(screen_height), int(sheet_top))))
+
+                hits: list[str] = []
+                if share_root_seen:
+                    hits.append("id:shareGenImageRoot")
+                hits.append(f"sheet_top:{sheet_top}")
+
+                timings["detect_s"] = round(time.perf_counter() - t_detect, 3)
+                timings["total_s"] = round(time.perf_counter() - t_all, 3)
+                return {
+                    "present": bool(share_root_seen),
+                    "hits": hits,
+                    "method": "layout",
+                    "sheet_top": sheet_top,
+                    "error": None,
+                    "timings_s": timings,
+                }
+
+            def _dismiss_share_screenshot_popup(
+                *, screen_width: int, screen_height: int, phase: str
+            ) -> bool:
+                """Best-effort dismiss "share screenshot" overlays without consuming a step."""
+                if getattr(args, "no_guard_share_popup", False):
+                    return False
+                if bundle not in _SHARE_POPUP_GUARD_BUNDLES:
+                    return False
+
+                # Small attempt budget: this runs inside the step loop.
+                max_attempts = 3
+                used = False
+                timeout_s = min(8, max(2, int(getattr(args, "recover_check_timeout_s", 10) or 10)))
+                # Give Taobao time to close the sheet after Back.
+                wait_s = max(0.25, float(delay_s))
+
+                for attempt in range(1, max_attempts + 1):
+                    det = _detect_share_screenshot_popup(
+                        timeout_s=timeout_s,
+                        screen_width=int(screen_width),
+                        screen_height=int(screen_height),
+                    )
+                    if not det.get("present"):
+                        if used and getattr(args, "debug_focus_drift", False):
+                            log(
+                                f"[run {run_no}/{total_runs} step {step_index}] share popup cleared phase={phase} attempt={attempt}"
+                            )
+                        return used
+
+                    used = True
+                    persist_event(
+                        {
+                            "type": "guard_share_popup_detected",
+                            "ts": now_ts(),
+                            "phase": phase,
+                            "step_index": step_index,
+                            "target_bundle": bundle,
+                            "hits": det.get("hits") or [],
+                            "method": det.get("method") or "layout",
+                            "detect_timings_s": det.get("timings_s"),
+                            "attempt": attempt,
+                        }
+                    )
+                    log(
+                        f"[run {run_no}/{total_runs} step {step_index}] share popup detected hits={det.get('hits') or []} "
+                        f"phase={phase} attempt={attempt}/{max_attempts} (guard action does NOT consume a step)"
+                    )
+
+                    back_cmd_s: float | None = None
+
+                    try:
+                        from phone_agent.hdc.device import back as hdc_back
+
+                        t0 = time.perf_counter()
+                        hdc_back(device_id=device_id, delay=0.0)
+                        back_cmd_s = round(time.perf_counter() - t0, 3)
+                    except Exception:
+                        back_cmd_s = None
+
+                    time.sleep(wait_s)
+                    det_after_back = _detect_share_screenshot_popup(
+                        timeout_s=timeout_s,
+                        screen_width=int(screen_width),
+                        screen_height=int(screen_height),
+                    )
+                    after_present = bool(det_after_back.get("present"))
+                    persist_event(
+                        {
+                            "type": "guard_share_popup_dismiss",
+                            "ts": now_ts(),
+                            "phase": phase,
+                            "step_index": step_index,
+                            "target_bundle": bundle,
+                            "attempt": attempt,
+                            "action_used": "back",
+                            "back_cmd_s": back_cmd_s,
+                            "wait_s": round(wait_s, 3),
+                            "before_detect_timings_s": det.get("timings_s"),
+                            "after_back_present": after_present,
+                            "after_back_detect_timings_s": det_after_back.get("timings_s"),
+                            "cleared_by": ("back" if not after_present else None),
+                        }
+                    )
+                    if (not after_present) and (back_cmd_s is not None):
+                        return used
+
+                det = _detect_share_screenshot_popup(
+                    timeout_s=timeout_s,
+                    screen_width=int(screen_width),
+                    screen_height=int(screen_height),
+                )
+                ok = not bool(det.get("present"))
+                persist_event(
+                    {
+                        "type": "guard_share_popup_result",
+                        "ts": now_ts(),
+                        "phase": phase,
+                        "step_index": step_index,
+                        "target_bundle": bundle,
+                        "ok": ok,
+                        "hits": det.get("hits") or [],
+                        "method": det.get("method") or "layout",
+                        "error": det.get("error"),
+                        "detect_timings_s": det.get("timings_s"),
+                        "attempts": max_attempts,
+                    }
+                )
+                if not ok:
+                    log(
+                        f"[run {run_no}/{total_runs} step {step_index}] share popup still present after attempts={max_attempts} "
+                        f"phase={phase}; continuing"
+                    )
+                return used
+
+            def _ensure_in_target_bundle_or_recover() -> bool:
+                if mode not in ("monkey", "explore", "task"):
+                    return True
+
+                back_n = max(0, int(getattr(args, "recover_back_n", 3) or 0))
+                max_attempts = max(1, int(getattr(args, "recover_max_attempts", 3) or 1))
+                timeout_s = max(1, int(getattr(args, "recover_check_timeout_s", 10) or 1))
+
+                for attempt in range(1, max_attempts + 1):
+                    fg_bundle, fg_ability, fg_module = get_foreground_mission(
+                        device_id=device_id, timeout_s=max(3, timeout_s)
+                    )
+                    focus_bundle = get_focus_bundle_name(device_id=device_id, timeout_s=timeout_s)
+                    observed = focus_bundle or fg_bundle
+
+                    if getattr(args, "debug_focus_drift", False):
+                        log(
+                            f"[run {run_no}/{total_runs}] pre_step_focus_check step_next={step_index + 1} "
+                            f"target={bundle} fg={fg_bundle or ''}"
+                            f"{('/' + fg_ability) if fg_ability else ''}"
+                            f"{('/' + fg_module) if fg_module else ''}"
+                            f" focus={focus_bundle or ''}"
+                        )
+
+                    if observed == bundle:
+                        return True
+
+                    if attempt == 1:
+                        recover_stats["drift_events"] = int(recover_stats.get("drift_events") or 0) + 1
+
+                    persist_event(
+                        {
+                            "type": "recover_focus",
+                            "ts": now_ts(),
+                            "step_index": step_index,
+                            "step_next": step_index + 1,
+                            "attempt": attempt,
+                            "target_bundle": bundle,
+                            "observed_bundle": observed,
+                            "foreground_bundle": fg_bundle,
+                            "foreground_ability": fg_ability,
+                            "foreground_module": fg_module,
+                            "focus_bundle": focus_bundle,
+                            "back_n": back_n,
+                        }
+                    )
+                    recover_stats["recover_attempts"] = int(recover_stats.get("recover_attempts") or 0) + 1
+                    recover_stats["recover_back_presses"] = int(recover_stats.get("recover_back_presses") or 0) + int(back_n)
+                    log(
+                        f"[run {run_no}/{total_runs}] focus drift observed={observed or 'UNKNOWN'} target={bundle} "
+                        f"attempt={attempt}/{max_attempts}; recover via Backx{back_n} then relaunch "
+                        f"(recovery does NOT consume a step; screenshot/image-size skipped during recovery)"
+                    )
+
+                    try:
+                        from phone_agent.hdc.device import back as hdc_back
+
+                        for _ in range(back_n):
+                            try:
+                                hdc_back(device_id)
+                            except Exception:
+                                pass
+                    except Exception:
+                        pass
+
+                    relaunch_delay_s = max(1.0, float(delay_s))
+                    launch_info = launch_by_bundle(
+                        bundle=bundle,
+                        device_id=device_id,
+                        ability=ability,
+                        delay_s=relaunch_delay_s,
+                    )
+                    persist_event(
+                        {
+                            "type": "recover_launch",
+                            "ts": now_ts(),
+                            "step_index": step_index,
+                            "step_next": step_index + 1,
+                            "attempt": attempt,
+                            "bundle": bundle,
+                            "ability": ability,
+                            **launch_info,
+                        }
+                    )
+                    if launch_info.get("ok"):
+                        recover_stats["recover_success"] = int(recover_stats.get("recover_success") or 0) + 1
+                        recover_stats["drift_records"].append(
+                            {
+                                "step_next": step_index + 1,
+                                "attempt": attempt,
+                                "observed_bundle": observed,
+                                "foreground_bundle": fg_bundle,
+                                "focus_bundle": focus_bundle,
+                                "back_n": back_n,
+                                "launch_ok": True,
+                            }
+                        )
+                        log(
+                            f"[run {run_no}/{total_runs}] recovery OK step_next={step_index + 1} "
+                            f"attempt={attempt} back_n={back_n} step_index_still={step_index}"
+                        )
+                        return True
+
+                    log(
+                        f"[run {run_no}/{total_runs}] recovery launch failed step_next={step_index + 1} "
+                        f"attempt={attempt}/{max_attempts}"
+                    )
+
+                recover_stats["recover_fail"] = int(recover_stats.get("recover_fail") or 0) + 1
+                recover_stats["drift_records"].append(
+                    {
+                        "step_next": step_index + 1,
+                        "attempt": max_attempts,
+                        "observed_bundle": observed,
+                        "foreground_bundle": fg_bundle,
+                        "focus_bundle": focus_bundle,
+                        "back_n": back_n,
+                        "launch_ok": False,
+                    }
+                )
+                return False
+
             def build_user_message(is_first: bool, user_task: str | None = None) -> tuple[dict[str, Any], Any]:
                 screenshot = device_factory.get_screenshot(device_id)
                 # Avoid per-step hidumper call in get_current_app (can be slow/blocking).
@@ -1236,7 +2371,25 @@ def main() -> int:
             step_index = 0
             image_size_future = None
 
-            for _ in range(args.max_steps):
+            while step_index < args.max_steps:
+                if not _ensure_in_target_bundle_or_recover():
+                    msg = f"[recover] failed to return to target bundle: {bundle}"
+                    log(f"[run {run_no}/{total_runs}] {msg}")
+                    persist_event(
+                        {
+                            "type": "recover_fail",
+                            "ts": now_ts(),
+                            "target_bundle": bundle,
+                            "steps": step_index,
+                            "finished": True,
+                            "message": msg,
+                        }
+                    )
+                    finished = True
+                    final_message = msg
+                    persist_meta({"status": "FAIL", "message": msg, "steps": step_index})
+                    break
+
                 step_index += 1
                 is_first = step_index == 1
                 step_wall_t0 = time.time()
@@ -1276,6 +2429,36 @@ def main() -> int:
                     finished = True
                     final_message = msg
                     persist_meta({"status": "NEEDS_MANUAL", "message": msg, "manual_required": True, "steps": step_index})
+                    break
+
+                # Guard: some apps (e.g. Taobao) may show a "share screenshot" overlay after a screencap,
+                # which can block subsequent taps. Dismiss it before doing any hidumper/image-size analysis or actions.
+                share_guard_used = False
+                try:
+                    share_guard_used = _dismiss_share_screenshot_popup(
+                        screen_width=int(screenshot.width),
+                        screen_height=int(screenshot.height),
+                        phase="post_screenshot",
+                    )
+                except Exception:
+                    share_guard_used = False
+
+                if share_guard_used and not _ensure_in_target_bundle_or_recover():
+                    msg = f"[guard_share_popup] failed to return to target bundle after dismissing popup: {bundle}"
+                    log(f"[run {run_no}/{total_runs}] {msg}")
+                    persist_event(
+                        {
+                            "type": "recover_fail",
+                            "ts": now_ts(),
+                            "target_bundle": bundle,
+                            "steps": step_index,
+                            "finished": True,
+                            "message": msg,
+                        }
+                    )
+                    finished = True
+                    final_message = msg
+                    persist_meta({"status": "FAIL", "message": msg, "steps": step_index})
                     break
 
                 if need_model:
@@ -1473,6 +2656,23 @@ def main() -> int:
                     log(
                         f"[run {run_no}/{total_runs} step {step_index}] model done action={action.get('action') or action.get('_metadata')}"
                     )
+                    if mode == "explore" and action.get("_metadata") == "finish":
+                        # Explore is intended to run up to max_steps; don't allow the model to terminate early.
+                        finish_msg = str(action.get("message") or "")
+                        persist_event(
+                            {
+                                "type": "explore_finish_overridden",
+                                "ts": now_ts(),
+                                "index": step_index,
+                                "target_bundle": bundle,
+                                "original_message": finish_msg,
+                            }
+                        )
+                        log(
+                            f"[run {run_no}/{total_runs} step {step_index}] explore finish overridden -> Back "
+                            f"msg={shorten_text(finish_msg, 80)}"
+                        )
+                        action = {"_metadata": "do", "action": "Back"}
 
                 image_size_result_for_step: dict[str, Any] | None = None
                 # Mode B: wait for image-size analysis before executing the action
@@ -1616,11 +2816,55 @@ def main() -> int:
                 if need_model and context:
                     context[-1] = MessageBuilder.remove_images_from_message(context[-1])
 
+                # Guard again right before executing the action: some apps (e.g. Taobao) may show a
+                # "share screenshot" overlay with a small delay after screencap, which can block taps.
+                pre_action_share_guard_used = False
+                try:
+                    pre_action_share_guard_used = _dismiss_share_screenshot_popup(
+                        screen_width=int(screenshot.width),
+                        screen_height=int(screenshot.height),
+                        phase="pre_action",
+                    )
+                except Exception:
+                    pre_action_share_guard_used = False
+
+                if pre_action_share_guard_used and not _ensure_in_target_bundle_or_recover():
+                    msg = f"[guard_share_popup] failed to return to target bundle after dismissing popup: {bundle}"
+                    log(f"[run {run_no}/{total_runs}] {msg}")
+                    persist_event(
+                        {
+                            "type": "recover_fail",
+                            "ts": now_ts(),
+                            "target_bundle": bundle,
+                            "steps": step_index,
+                            "finished": True,
+                            "message": msg,
+                        }
+                    )
+                    finished = True
+                    final_message = msg
+                    persist_meta({"status": "FAIL", "message": msg, "steps": step_index})
+                    break
+
                 log(f"[run {run_no}/{total_runs} step {step_index}] execute action={action.get('action')}")
                 result = action_handler.execute(action, screenshot.width, screenshot.height)
                 log(
                     f"[run {run_no}/{total_runs} step {step_index}] action result success={bool(result.success)} finish={bool(result.should_finish)}"
                 )
+
+                if mode in ("monkey", "explore", "task") and getattr(args, "debug_focus_drift", False):
+                    try:
+                        fg_bundle, fg_ability, fg_module = get_foreground_mission(device_id=device_id, timeout_s=8)
+                        focus_bundle = get_focus_bundle_name(device_id=device_id, timeout_s=8)
+                        log(
+                            f"[run {run_no}/{total_runs} step {step_index}] post_action_focus_check "
+                            f"target={bundle} fg={fg_bundle or ''}"
+                            f"{('/' + fg_ability) if fg_ability else ''}"
+                            f"{('/' + fg_module) if fg_module else ''}"
+                            f" focus={focus_bundle or ''} action={action.get('action')}"
+                        )
+                    except Exception:
+                        pass
 
                 if need_model:
                     context.append(
@@ -1683,10 +2927,10 @@ def main() -> int:
                 final_message = "Max steps reached"
 
             done_status = "PASS"
-            if final_message.startswith("Model error:"):
+            if meta.get("status") in ("FAIL", "NEEDS_MANUAL"):
+                done_status = str(meta.get("status"))
+            elif final_message.startswith("Model error:"):
                 done_status = "FAIL"
-            if meta.get("status") == "NEEDS_MANUAL":
-                done_status = "NEEDS_MANUAL"
 
             persist_event(
                 {
@@ -1704,6 +2948,7 @@ def main() -> int:
                     "message": final_message,
                     "ended_at": datetime.now().isoformat(timespec="seconds"),
                     "steps": step_index,
+                    "recover_stats": recover_stats,
                 }
             )
             summary_rows.append(
