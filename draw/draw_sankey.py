@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import colorsys
 import re
 import sys
@@ -89,19 +90,73 @@ def _compute_stacked_y_positions(
     return ys
 
 
+def _load_translation_map(csv_path: Path) -> dict[tuple[str, str], str]:
+    mapping: dict[tuple[str, str], str] = {}
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames is None:
+            return mapping
+        expected = {"type", "zh", "en"}
+        if not expected.issubset({name.strip() for name in reader.fieldnames}):
+            raise ValueError(f"Expected CSV header containing {sorted(expected)}, got: {reader.fieldnames}")
+        for row in reader:
+            node_type = str(row.get("type", "")).strip()
+            zh = str(row.get("zh", "")).strip()
+            en = str(row.get("en", "")).strip()
+            if not node_type or not zh:
+                continue
+            if en:
+                mapping[(node_type, zh)] = en
+    return mapping
+
+
+def _node_type_from_key(node_key: str) -> str:
+    if node_key.startswith("app_type:"):
+        return "app_type"
+    if node_key.startswith("scene:"):
+        return "scene"
+    if node_key.startswith("rc:"):
+        return "region_component"
+    return "common"
+
+
+def _translate_labels(node_labels: list[str], node_keys: list[str], mapping: dict[tuple[str, str], str]) -> list[str]:
+    translated: list[str] = []
+    missing: set[tuple[str, str]] = set()
+
+    for label, key in zip(node_labels, node_keys, strict=False):
+        node_type = _node_type_from_key(key)
+        en = mapping.get((node_type, label)) or mapping.get(("common", label))
+        if en:
+            translated.append(en)
+        else:
+            translated.append(label)
+            missing.add((node_type, label))
+
+    if missing:
+        sample = ", ".join([f"{t}:{z}" for t, z in sorted(missing)[:12]])
+        print(
+            f"Warning: missing {len(missing)} zh->en mappings; leaving labels as-is. Sample: {sample}",
+            file=sys.stderr,
+        )
+
+    return translated
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Draw a Sankey diagram and export as SVG/PDF.")
     parser.add_argument("--data-dir", default="draw/data", help="Data directory containing links CSV.")
     parser.add_argument("--out-dir", default="plot", help="Output directory.")
     parser.add_argument("--basename", default="sankey_chart", help="Output filename without extension.")
     parser.add_argument("--format", default="both", choices=["svg", "pdf", "both"], help="Export format.")
+    parser.add_argument("--lang", default="both", choices=["zh", "en", "both"], help="Output language(s).")
+    parser.add_argument("--node-map", default="draw/node_zh_en.csv", help="CSV mapping for zh->en node labels.")
     parser.add_argument("--width", type=int, default=2000, help="Figure width.")
     parser.add_argument("--height", type=int, default=1200, help="Figure height.")
-    parser.add_argument("--title", default="Sankey: app_type -> scene -> region_component (value)", help="Chart title.")
     parser.add_argument("--min-value", type=float, default=0.0, help="Drop links smaller than this value.")
     parser.add_argument("--alpha", type=float, default=0.45, help="Link transparency in [0, 1].")
-    parser.add_argument("--node-color", default="#b0b8c4", help="Node fill color (hex).")
-    parser.add_argument("--node-line-color", default="#475569", help="Node border color (hex).")
+    parser.add_argument("--node-color", default="#9ca3af", help="Node fill color (hex).")
+    parser.add_argument("--node-line-color", default="#334155", help="Node border color (hex).")
     parser.add_argument(
         "--exclude-scenes",
         default="|".join(DEFAULT_EXCLUDED_SCENES),
@@ -114,8 +169,10 @@ def main(argv: list[str]) -> int:
         help="Merge 'Other/其他' categories within each column.",
     )
     parser.add_argument("--other-label", default="其他", help="Label for merged 'other' nodes.")
-    parser.add_argument("--font-family", default="Times New Roman, SimSun", help="Paper-like font family.")
-    parser.add_argument("--font-size", type=int, default=16, help="Font size.")
+    parser.add_argument("--font-family", default="Times New Roman, SimSun", help="Font family fallback chain.")
+    parser.add_argument("--font-family-zh", default=None, help="Override font family for zh outputs.")
+    parser.add_argument("--font-family-en", default=None, help="Override font family for en outputs.")
+    parser.add_argument("--font-size", type=int, default=20, help="Font size.")
     parser.add_argument("--node-pad", type=int, default=18, help="Node vertical padding.")
     parser.add_argument("--node-thickness", type=int, default=40, help="Node thickness.")
     parser.add_argument("--show", action="store_true", help="Open an interactive window (browser).")
@@ -265,61 +322,84 @@ def main(argv: list[str]) -> int:
     node_x = [0.02] * len(apps) + [0.5] * len(scenes) + [0.98] * len(rcs)
     node_y = y_apps + y_scenes + y_rcs
 
-    fig = go.Figure(
-        data=[
-            go.Sankey(
-                arrangement="fixed",
-                textfont=dict(size=args.font_size, color="#111827", family=args.font_family, shadow="none"),
-                node=dict(
-                    pad=args.node_pad,
-                    thickness=args.node_thickness,
-                    line=dict(color=args.node_line_color, width=1),
-                    x=node_x,
-                    y=node_y,
-                    label=node_labels,
-                    color=args.node_color,
-                    hovertemplate="%{label}<extra></extra>",
-                ),
-                link=dict(
-                    source=sources,
-                    target=targets,
-                    value=link_values,
-                    color=link_colors,
-                    hovertemplate="%{source.label} -> %{target.label}<br>%{value:.2f}<extra></extra>",
-                ),
-            )
-        ]
-    )
-
-    fig.update_layout(
-        title=dict(
-            text=args.title,
-            font=dict(color="#111827", size=args.font_size + 2, family=args.font_family, shadow="none"),
-        ),
-        font=dict(size=args.font_size, family=args.font_family, color="#111827", shadow="none"),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
-        width=args.width,
-        height=args.height,
-        margin=margin,
-    )
+    langs = ["zh", "en"] if args.lang == "both" else [args.lang]
+    translation_map: dict[tuple[str, str], str] = {}
+    node_map_path = _resolve_path(repo_root, args.node_map)
+    if "en" in langs:
+        if not node_map_path.exists():
+            print(f"Missing node map CSV for --lang en: {node_map_path}", file=sys.stderr)
+            return 1
+        try:
+            translation_map = _load_translation_map(node_map_path)
+        except Exception as e:
+            print(f"Failed to read node map CSV: {node_map_path}\n{e}", file=sys.stderr)
+            return 1
+        node_labels_en = _translate_labels(node_labels, node_keys, translation_map)
+    else:
+        node_labels_en = []
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        if args.format in {"svg", "both"}:
-            fig.write_image(out_dir / f"{args.basename}.svg")
-        if args.format in {"pdf", "both"}:
-            fig.write_image(out_dir / f"{args.basename}.pdf")
-    except Exception:
-        print("Failed to export image. Ensure kaleido is installed:\n  pip install kaleido\n", file=sys.stderr)
-        return 3
 
-    if args.show:
-        fig.show()
+    for lang in langs:
+        labels = node_labels if lang == "zh" else node_labels_en
+        font_family = args.font_family
+        if lang == "zh" and args.font_family_zh:
+            font_family = args.font_family_zh
+        if lang == "en" and args.font_family_en:
+            font_family = args.font_family_en
+
+        fig = go.Figure(
+            data=[
+                go.Sankey(
+                    arrangement="fixed",
+                    textfont=dict(size=args.font_size, color="#111827", family=font_family, shadow="none"),
+                    node=dict(
+                        pad=args.node_pad,
+                        thickness=args.node_thickness,
+                        line=dict(color=args.node_line_color, width=1.2),
+                        x=node_x,
+                        y=node_y,
+                        label=labels,
+                        color=args.node_color,
+                        hovertemplate="%{label}<extra></extra>",
+                    ),
+                    link=dict(
+                        source=sources,
+                        target=targets,
+                        value=link_values,
+                        color=link_colors,
+                        hovertemplate="%{source.label} -> %{target.label}<br>%{value:.2f}<extra></extra>",
+                    ),
+                )
+            ]
+        )
+
+        fig.update_layout(
+            font=dict(size=args.font_size, family=font_family, color="#111827", shadow="none"),
+            paper_bgcolor="white",
+            plot_bgcolor="white",
+            width=args.width,
+            height=args.height,
+            margin=margin,
+        )
+
+        suffix = "" if args.lang != "both" else f"_{lang}"
+        basename = f"{args.basename}{suffix}"
+
+        try:
+            if args.format in {"svg", "both"}:
+                fig.write_image(out_dir / f"{basename}.svg")
+            if args.format in {"pdf", "both"}:
+                fig.write_image(out_dir / f"{basename}.pdf")
+        except Exception:
+            print("Failed to export image. Ensure kaleido is installed:\n  pip install kaleido\n", file=sys.stderr)
+            return 3
+
+        if args.show:
+            fig.show()
 
     return 0
 
 
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))
-
