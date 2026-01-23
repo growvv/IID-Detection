@@ -5,6 +5,7 @@
 ## 脚本
 
 - `scripts/batch_harmony_app_tester.py`
+- `scripts/batch_harmony_app_tester_KTask.py`（KTask：重要应用 50-task bank + K=1..50 实验；见 `docs/ktask_experiment.md`）
 
 默认行为：
 
