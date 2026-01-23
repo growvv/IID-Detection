@@ -41,6 +41,31 @@ python analysis/step_index_issue_stats.py \
 - `analysis/batch_app_test_step_index_20260105_175023/plots/issues_excess_mb_sum_by_step_index.png`
 - `analysis/batch_app_test_step_index_20260105_175023/data/issues_by_step_index.csv`
 
+## 统计：按多种规则去重（app 粒度）
+
+对批量目录（例如 `docs/deploy/web_runs/20260105_175023-all`）下每个 app 的所有 task，汇总 `image_size_all_issues.json`，并在 app 粒度统计去重后的 issue（同时输出报告、Top10 case、CDF 图）。
+
+去重规则：
+
+1. 仅 `pixel_map_id`
+2. 仅 `node_id`
+3. 仅 `frameRectStr`（来自 `frame_rect_str` / `node_attributes.frameRectStr`）
+4. `pixel_map_id` + `bounds_rect`（允许 ±1px 误差）
+5. `node_id` + `bounds_rect`（允许 ±1px 误差）
+
+```bash
+python analysis/analyze_batch_image_size_dedup.py \
+  --batch-dir docs/deploy/web_runs/20260105_175023-all \
+  --out-dir analysis/20260105_175023-all_dedup \
+  --tol-px 1
+```
+
+输出：
+
+- `analysis/20260105_175023-all_dedup/stats_*.json`：每种去重规则 1 份（含全局统计、Top10）
+- `analysis/20260105_175023-all_dedup/report_*.md`：每种去重规则 1 份（含统计量、app 排序、Top10）
+- `analysis/20260105_175023-all_dedup/plots/cdf_*.png`：`excess_mb` / `ratio_x` 的 CDF 图
+
 ## AI 场景/区域/组件分析（可选）
 
 在完成上面的统计分析后（已生成 `data/unique_issues.json`，包含截图 + 单个 issue + step_thinking），可用多模态模型对每个 issue 做 task/scene/region/component 归类，再汇总生成报告：
