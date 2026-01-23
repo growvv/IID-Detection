@@ -1,14 +1,10 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
+import { safeBatchId } from "../../../../shared/batchId";
 import { getAnalysisRoot } from "../../../../lib/repoPaths";
 
 export const runtime = "nodejs";
-
-function safeBatchId(v: string) {
-  if (!/^\d{8}_\d{6}$/.test(v)) return null;
-  return v;
-}
 
 function safeDirName(v: string) {
   if (!/^[a-zA-Z0-9._-]+$/.test(v)) return null;

@@ -1,14 +1,10 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
+import { compareBatchIdsDesc, safeBatchId } from "../../../../shared/batchId";
 import { getAnalysisRoot } from "../../../../lib/repoPaths";
 
 export const runtime = "nodejs";
-
-function safeBatchId(v: string) {
-  if (!/^\d{8}_\d{6}$/.test(v)) return null;
-  return v;
-}
 
 async function exists(p: string) {
   try {
@@ -68,6 +64,6 @@ export async function GET() {
     batches.push({ id, has_unique_issues: hasUnique, ai_dirs: aiDirs.sort() });
   }
 
-  batches.sort((a, b) => b.id.localeCompare(a.id));
+  batches.sort((a, b) => compareBatchIdsDesc(a.id, b.id));
   return Response.json({ batches }, { headers: { "cache-control": "no-store" } });
 }

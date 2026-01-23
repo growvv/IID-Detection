@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
+import { safeBatchId } from "../../../shared/batchId";
 import { getRunsRoot } from "../../../lib/repoPaths";
 
 export const runtime = "nodejs";
@@ -75,12 +76,6 @@ function parsePositiveInt(v: string | null, fallback: number) {
   const i = Math.floor(n);
   if (i <= 0) return fallback;
   return i;
-}
-
-function safeBatchId(v: string) {
-  // Matches scripts/batch_harmony_app_tester.py batch_id: YYYYMMDD_HHMMSS
-  if (!/^\d{8}_\d{6}$/.test(v)) return null;
-  return v;
 }
 
 function parseQuery(raw: string | null) {
