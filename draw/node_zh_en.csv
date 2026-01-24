@@ -3,62 +3,62 @@ common,其他,Other
 scene,(Other scenes),Other Scenes
 region_component,(Other region/components),Other (Region/Components)
 app_type,电商购物,E-commerce
-app_type,社交社区,Social/Community
+app_type,社交社区,Social & Community
 app_type,生活服务,Local Services
 app_type,工具效率,Tools & Productivity
 app_type,出行旅游,Travel & Transport
-app_type,短视频/直播,Short Video / Live Streaming
+app_type,短视频/直播,Short Video & Live Streaming
 app_type,新闻资讯,News & Information
-app_type,音乐/音频,Music / Audio
+app_type,音乐/音频,Music & Audio
 app_type,教育学习,Education & Learning
 app_type,金融银行,Finance & Banking
 scene,首页,Home
 scene,详情页(商品/内容),Detail Page (Product/Content)
 scene,搜索页,Search
 scene,个人中心,Profile
-scene,列表/频道页,List / Channel Page
+scene,列表/频道页,List & Channel Page
 scene,播放页,Playback Page
-scene,订单/历史,Orders / History
+scene,订单/历史,Orders & History
 scene,下单/结算,Checkout
 scene,设置,Settings
-scene,弹窗/权限,Popup / Permissions
-scene,其他(购物车),Other (Cart)
-scene,其他(发现页),Other (Discover)
-scene,其他(历史),Other (History)
-scene,其他(社区),Other (Community)
-scene,其他(热榜/榜单页),Other (Trending / Rankings)
-scene,其他(微博搜索结果页),Other (Weibo Search Results)
-scene,其他(微信应用界面),Other (WeChat App UI)
-scene,其他(更多服务),Other (More Services)
-scene,其他(地图导航页),Other (Map Navigation)
-scene,其他(启动页),Other (Launch / Splash)
-region_component,主内容区::Banner/轮播图,Main Content Area::Banner / Carousel
+scene,弹窗/权限,Popup & Permissions
+scene,其他(购物车),Cart
+scene,其他(发现页),Discover
+scene,其他(历史),History
+scene,其他(社区),Community
+scene,其他(热榜/榜单页),Trending & Rankings
+scene,其他(微博搜索结果页),Weibo Search Results
+scene,其他(微信应用界面),WeChat App UI
+scene,其他(更多服务),More Services
+scene,其他(地图导航页),Map Navigation
+scene,其他(启动页),Launch & Splash
+region_component,主内容区::Banner/轮播图,Main Content Area::Banner
 region_component,主内容区::内容配图,Main Content Area::Content Illustration
 region_component,主内容区::商品主图,Main Content Area::Primary Product Image
 region_component,主内容区::商品列表缩略图,Main Content Area::Product List Thumbnail
-region_component,主内容区::图标/按钮图标,Main Content Area::Icon / Button Icon
-region_component,主内容区::地图/定位图,Main Content Area::Map / Location
+region_component,主内容区::图标/按钮图标,Main Content Area::Button Icon
+region_component,主内容区::地图/定位图,Main Content Area::Location
 region_component,主内容区::头像,Main Content Area::Avatar
-region_component,主内容区::广告图/活动海报,Main Content Area::Ad / Promo Poster
+region_component,主内容区::广告图/活动海报,Main Content Area::Promo Poster
 region_component,主内容区::其他(卡片/卡包展示),Main Content Area::Other (Cards / Passes)
 region_component,主内容区::其他(卡片式布局),Main Content Area::Other (Card Layout)
-region_component,主内容区::其他(搜索框),Main Content Area::Other (Search Box)
+region_component,主内容区::其他(搜索框),Main Content Area::Search Box
 region_component,主内容区::其他(消息通知列表),Main Content Area::Other (Notifications List)
 region_component,其他(聊天列表区)::头像,Other (Chat List Area)::Avatar
-region_component,列表/网格区::商品列表缩略图,List/Grid Area::Product List Thumbnail
+region_component,列表/网格区::商品列表缩略图,List Area::Product List Thumbnail
 region_component,功能模块区::商品主图,Module Area::Primary Product Image
 region_component,功能模块区::商品列表缩略图,Module Area::Product List Thumbnail
-region_component,功能模块区::图标/按钮图标,Module Area::Icon / Button Icon
+region_component,功能模块区::图标/按钮图标,Module Area::Button Icon
 region_component,功能模块区::头像,Module Area::Avatar
-region_component,底部导航栏::图标/按钮图标,Bottom Navigation Bar::Icon / Button Icon
+region_component,底部导航栏::图标/按钮图标,Bottom Navigation Bar::Button Icon
 region_component,弹窗/提示::内容配图,Popup/Prompt::Content Illustration
-region_component,弹窗/提示::广告图/活动海报,Popup/Prompt::Ad / Promo Poster
+region_component,弹窗/提示::广告图/活动海报,Popup/Prompt::Promo Poster
 region_component,弹窗/提示::弹窗插图,Popup/Prompt::Modal Illustration
-region_component,快捷功能区::图标/按钮图标,Quick Actions Area::Icon / Button Icon
-region_component,搜索栏::其他(搜索框),Search Bar::Other (Search Box)
-region_component,搜索栏::图标/按钮图标,Search Bar::Icon / Button Icon
-region_component,顶部状态栏与导航栏::其他(搜索栏),Top Status & Navigation Bar::Other (Search Bar)
-region_component,顶部状态栏与导航栏::其他(搜索框),Top Status & Navigation Bar::Other (Search Box)
-region_component,顶部状态栏与导航栏::图标/按钮图标,Top Status & Navigation Bar::Icon / Button Icon
+region_component,快捷功能区::图标/按钮图标,Quick Actions Area::Button Icon
+region_component,搜索栏::其他(搜索框),Search Bar::Search Box
+region_component,搜索栏::图标/按钮图标,Search Bar::Button Icon
+region_component,顶部状态栏与导航栏::其他(搜索栏),Top Status & Navigation Bar::Search Box
+region_component,顶部状态栏与导航栏::其他(搜索框),Top Status & Navigation Bar::Search Box
+region_component,顶部状态栏与导航栏::图标/按钮图标,Top Status & Navigation Bar::Button Icon
 region_component,顶部状态栏与导航栏::头像,Top Status & Navigation Bar::Avatar
-region_component,顶部状态栏与导航栏::广告图/活动海报,Top Status & Navigation Bar::Ad / Promo Poster
+region_component,顶部状态栏与导航栏::广告图/活动海报,Top Status & Navigation Bar::Promo Poster

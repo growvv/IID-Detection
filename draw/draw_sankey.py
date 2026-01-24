@@ -62,8 +62,7 @@ def _compute_stacked_y_positions(
     *,
     inner_height_px: float,
     scale_px_per_unit: float,
-    base_pad_px: float,
-    max_nodes_in_any_col: int,
+    min_pad_px: float,
 ) -> list[float]:
     if not node_values:
         return []
@@ -73,15 +72,25 @@ def _compute_stacked_y_positions(
         # Plotly's node.y is the *center* position (normalized).
         return [0.5]
 
-    # Plotly uses a single global scale, constrained by the column with the most nodes
-    # (because node.pad is global). To make all columns visually align in height,
-    # increase spacing for columns with fewer nodes so each column spans the full height.
-    effective_pad_px = base_pad_px * (max_nodes_in_any_col - 1) / (n_nodes - 1)
+    node_heights_px = [float(v) * scale_px_per_unit for v in node_values]
+    total_nodes_px = float(sum(node_heights_px))
+    if total_nodes_px > inner_height_px + 1e-6:
+        raise ValueError(
+            f"Nodes exceed available height. total_nodes_px={total_nodes_px:.3f}, inner_height_px={inner_height_px:.3f}"
+        )
+
+    # Distribute remaining space as padding so each column spans the full height.
+    # Keep at least min_pad_px between adjacent nodes.
+    remaining_px = float(inner_height_px - total_nodes_px)
+    effective_pad_px = remaining_px / (n_nodes - 1)
+    if effective_pad_px < min_pad_px:
+        # Shouldn't happen if scale_px_per_unit matches Plotly's global scale selection,
+        # but clamp defensively for floating point drift.
+        effective_pad_px = float(min_pad_px)
 
     ys: list[float] = []
     cursor_px = 0.0
-    for i, value in enumerate(node_values):
-        node_height_px = value * scale_px_per_unit
+    for i, node_height_px in enumerate(node_heights_px):
         ys.append((cursor_px + node_height_px / 2) / inner_height_px)
         cursor_px += node_height_px
         if i < n_nodes - 1:
@@ -243,7 +252,14 @@ def main(argv: list[str]) -> int:
         )
 
     app_total = df01.groupby("app_type")["value"].sum().sort_values(ascending=False)
-    scene_total = df01.groupby("scene")["value"].sum().sort_values(ascending=False)
+    scene_in_total = df01.groupby("scene")["value"].sum()
+    scene_out_total = df12.groupby("scene")["value"].sum()
+    scene_total = (
+        pd.concat([scene_in_total.rename("in"), scene_out_total.rename("out")], axis=1)
+        .fillna(0.0)
+        .max(axis=1)
+        .sort_values(ascending=False)
+    )
     rc_total = df12.groupby("region_component")["value"].sum().sort_values(ascending=False)
 
     apps = list(app_total.index)
@@ -287,9 +303,24 @@ def main(argv: list[str]) -> int:
     margin = dict(l=40, r=40, t=60, b=40)
     inner_height_px = float(max(1, args.height - margin["t"] - margin["b"]))
 
-    max_nodes = max(len(apps), len(scenes), len(rcs))
-    total_flow = float(sum01) if sum01 > 0 else float(sum12)
-    scale_px_per_unit = (inner_height_px - args.node_pad * (max_nodes - 1)) / total_flow
+    def column_scale_candidate(values: list[float], num_nodes: int) -> float:
+        total = float(sum(values))
+        if total <= 0:
+            return float("inf")
+        if num_nodes <= 1:
+            return inner_height_px / total
+        available = inner_height_px - float(args.node_pad) * (num_nodes - 1)
+        return available / total
+
+    app_values = [float(v) for v in app_total.values]
+    scene_values = [float(v) for v in scene_total.values]
+    rc_values = [float(v) for v in rc_total.values]
+
+    scale_px_per_unit = min(
+        column_scale_candidate(app_values, len(app_values)),
+        column_scale_candidate(scene_values, len(scene_values)),
+        column_scale_candidate(rc_values, len(rc_values)),
+    )
     if scale_px_per_unit <= 0:
         print(
             "Figure height too small for the number of nodes + padding. Increase --height or decrease --node-pad.",
@@ -298,25 +329,22 @@ def main(argv: list[str]) -> int:
         return 1
 
     y_apps = _compute_stacked_y_positions(
-        [float(v) for v in app_total.values],
+        app_values,
         inner_height_px=inner_height_px,
         scale_px_per_unit=scale_px_per_unit,
-        base_pad_px=float(args.node_pad),
-        max_nodes_in_any_col=max_nodes,
+        min_pad_px=float(args.node_pad),
     )
     y_scenes = _compute_stacked_y_positions(
-        [float(v) for v in scene_total.values],
+        scene_values,
         inner_height_px=inner_height_px,
         scale_px_per_unit=scale_px_per_unit,
-        base_pad_px=float(args.node_pad),
-        max_nodes_in_any_col=max_nodes,
+        min_pad_px=float(args.node_pad),
     )
     y_rcs = _compute_stacked_y_positions(
-        [float(v) for v in rc_total.values],
+        rc_values,
         inner_height_px=inner_height_px,
         scale_px_per_unit=scale_px_per_unit,
-        base_pad_px=float(args.node_pad),
-        max_nodes_in_any_col=max_nodes,
+        min_pad_px=float(args.node_pad),
     )
 
     node_x = [0.02] * len(apps) + [0.5] * len(scenes) + [0.98] * len(rcs)

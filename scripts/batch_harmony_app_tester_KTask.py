@@ -532,7 +532,7 @@ def kill_all_running_apps(device_id: str | None, exclude_bundles: list[str] | No
     """
     exclude_bundles = exclude_bundles or []
     # Only kill apps that are in our test list
-    target_bundles = set(HARMONY_OS_APPS_IMPORTANT + HARMONY_OS_APPS)
+    target_bundles = set(HARMONY_OS_APPS_IMPORTANT)
 
     running = get_running_bundles(device_id)
     killed: list[str] = []
