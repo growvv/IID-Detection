@@ -50,8 +50,9 @@ python analysis/step_index_issue_stats.py \
 1. 仅 `pixel_map_id`
 2. 仅 `node_id`
 3. 仅 `frameRectStr`（来自 `frame_rect_str` / `node_attributes.frameRectStr`）
-4. `pixel_map_id` + `bounds_rect`（允许 ±1px 误差）
-5. `node_id` + `bounds_rect`（允许 ±1px 误差）
+4. 仅 `path`（节点路径）
+5. `pixel_map_id` + `bounds_rect`（允许 ±1px 误差）
+6. `node_id` + `bounds_rect`（允许 ±1px 误差）
 
 ```bash
 python analysis/analyze_batch_image_size_dedup.py \

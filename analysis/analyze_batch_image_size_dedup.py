@@ -60,6 +60,13 @@ def norm_frame_rect_str(v: Any) -> str | None:
     return s or None
 
 
+def norm_path(v: Any) -> str | None:
+    if not isinstance(v, str):
+        return None
+    s = v.strip()
+    return s or None
+
+
 Rect = tuple[int, int, int, int]
 
 
@@ -667,6 +674,18 @@ def main() -> int:
                     it.get("frame_rect_str")
                     or ((it.get("node_attributes") or {}) if isinstance(it.get("node_attributes"), dict) else {}).get("frameRectStr")
                 ),
+                max_examples=max_examples,
+            ),
+        )
+    )
+    methods.append(
+        (
+            "path",
+            'dedup by "path"',
+            lambda issues: dedup_by_simple_key(
+                issues,
+                key_name="path",
+                key_func=lambda it: norm_path(it.get("path")),
                 max_examples=max_examples,
             ),
         )

@@ -65,6 +65,7 @@ class IssueEvent:
     pixel_map_id: str | None
     bounds_rect: Rect | None
     frame_rect_str: str | None
+    path: str | None
 
 
 @dataclass(frozen=True)
@@ -120,6 +121,7 @@ def load_run_data(app_dir: Path) -> RunData:
                     pixel_map_id=safe_str(it.get("pixel_map_id")),
                     bounds_rect=parse_bounds_rect(it.get("bounds_rect")),
                     frame_rect_str=safe_str(it.get("frame_rect_str")),
+                    path=safe_str(it.get("path")),
                 )
             )
 
@@ -177,11 +179,16 @@ def _key_frame_rect_str(ev: IssueEvent, i: int) -> str:
     return f"frame_rect_str:{ev.frame_rect_str}" if ev.frame_rect_str is not None else f"frame_rect_str:__missing__:{i}"
 
 
+def _key_path(ev: IssueEvent, i: int) -> str:
+    return f"path:{ev.path}" if ev.path is not None else f"path:__missing__:{i}"
+
+
 DEDUP_RULES: list[tuple[str, Callable[[IssueEvent, int], str]]] = [
     ("node_id", _key_node_id),
     ("pixel_map_id", _key_pixel_map_id),
     ("bounds_rect", _key_bounds_rect),
     ("frame_rect_str", _key_frame_rect_str),
+    ("path", _key_path),
 ]
 
 
@@ -328,7 +335,15 @@ def stitch_2x2(
     header_h: int = 52,
 ) -> Image.Image:
     if len(images) != 4:
-        raise ValueError("stitch_2x2 expects 4 images")
+        return stitch_grid(
+            images=images,
+            title=title,
+            style=style,
+            cols=2,
+            pad=pad,
+            header_h=header_h,
+            subtitle="task-vlm vs explore-vlm | y=cumulative unique issues",
+        )
 
     w = max(im.width for im in images)
     h = max(im.height for im in images)
@@ -363,6 +378,7 @@ def stitch_grid(
     cols: int = 2,
     pad: int = 14,
     header_h: int = 52,
+    subtitle: str | None = None,
 ) -> Image.Image:
     if cols <= 0:
         raise ValueError("cols must be > 0")
@@ -382,7 +398,7 @@ def stitch_grid(
     font_small = _load_font(11)
 
     draw.text((pad, pad), title, fill=style.fg, font=font_title)
-    draw.text((pad, pad + 28), f"apps={len(images)}", fill=style.muted, font=font_small)
+    draw.text((pad, pad + 28), subtitle or f"items={len(images)}", fill=style.muted, font=font_small)
 
     origin_y = pad + header_h
     for idx, im in enumerate(images):
@@ -425,7 +441,7 @@ def _parse_exclude_apps(raw_list: list[str]) -> set[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="Plot per-app cumulative unique issues vs step (task-vlm vs explore-vlm), with 4 strict dedup rules."
+        description="Plot per-app cumulative unique issues vs step (task-vlm vs explore-vlm), with 5 strict dedup rules."
     )
     ap.add_argument("--task-dir", type=Path, default=Path("docs/deploy/web_runs/20260122_151642-task"))
     ap.add_argument("--explore-dir", type=Path, default=Path("docs/deploy/web_runs/20260122_182137-explore"))
@@ -522,7 +538,13 @@ def main() -> int:
             continue
     if app_imgs:
         cols = 2 if len(app_imgs) > 1 else 1
-        stitch_grid(images=app_imgs, title="ALL_APPS_GRID", style=style, cols=cols).save(out_dir / "ALL_APPS_GRID.png")
+        stitch_grid(
+            images=app_imgs,
+            title="ALL_APPS_GRID",
+            style=style,
+            cols=cols,
+            subtitle=f"apps={len(app_imgs)}",
+        ).save(out_dir / "ALL_APPS_GRID.png")
 
     print(f"Wrote {len(app_names)} app plot(s) to: {out_dir}")
     return 0
@@ -530,4 +552,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
