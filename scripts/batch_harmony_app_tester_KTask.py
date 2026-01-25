@@ -185,6 +185,44 @@ def make_run_id(bundle: str, task_index: int) -> str:
     return safe_run_id(f"{ts}_{rand}_{bundle}_t{task_index:02d}")
 
 
+_BATCH_ID_RE = re.compile(r"^\d{8}_\d{6}_\d+$")
+
+
+def _looks_like_batch_id(value: str) -> bool:
+    return bool(_BATCH_ID_RE.match((value or "").strip()))
+
+
+def _extract_batch_id_from_run_id(run_id: str) -> str | None:
+    if not isinstance(run_id, str) or not run_id.strip():
+        return None
+    prefix = run_id.split("~", 1)[0].strip()
+    return prefix if _looks_like_batch_id(prefix) else None
+
+
+def infer_batch_id_from_runs_group_dir(runs_group_dir: Path) -> str | None:
+    """
+    Try to infer batch_id from an existing runs group dir by reading any task's meta.json.
+
+    Expected layout:
+      <runs_group_dir>/<app_dir>/taskXX/meta.json
+    """
+    try:
+        for meta_path in runs_group_dir.rglob("meta.json"):
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if not isinstance(meta, dict):
+                continue
+            run_id = meta.get("run_id")
+            batch_id = _extract_batch_id_from_run_id(run_id) if isinstance(run_id, str) else None
+            if batch_id:
+                return batch_id
+    except Exception:
+        return None
+    return None
+
+
 def write_json(path: Path, obj: Any) -> None:
     path.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -1308,6 +1346,15 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Clear background apps when switching to a different app (only when shuffle is off, default: disabled).",
     )
+    p.add_argument(
+        "--resume-from",
+        default="",
+        help=(
+            "Resume running remaining tasks from an existing batch. "
+            "Provide a batch_id (e.g. 20260124_203524_118591) or a runs group dir "
+            "(e.g. docs/deploy/web_runs/<some_dir> that contains <app_dir>/taskXX)."
+        ),
+    )
     p.add_argument("--runs-root", default=str((REPO_ROOT / "docs/deploy/web_runs").resolve()))
     p.add_argument("--dry-run", action="store_true", help="Only generate tasks + report placeholders, do not execute.")
     p.add_argument("--seed", type=int, default=0, help="Random seed for run_id generation.")
@@ -1328,15 +1375,11 @@ def main() -> int:
     if getattr(args, "base_url", None):
         args.base_url = str(args.base_url).rstrip("/")
 
-    if args.seed:
-        random.seed(args.seed)
-
+    resume_from = str(getattr(args, "resume_from", "") or "").strip()
     mode = str(getattr(args, "mode", "task") or "task").strip().lower()
     check_launch = bool(getattr(args, "check_launch", False))
-    need_model = (not check_launch) and mode in ("task", "explore")
-
-    if need_model and not args.base_url:
-        print("Missing --base-url (or set PHONE_AGENT_BASE_URL in .env)", file=sys.stderr)
+    if check_launch and resume_from:
+        print("--resume-from cannot be used with --check-launch.", file=sys.stderr)
         return 2
 
     os.environ.setdefault("PHONE_AGENT_DEVICE_TYPE", "hdc")
@@ -1518,83 +1561,220 @@ def main() -> int:
         print(f"Wrote launch check md: {md_path}")
         return 0
 
-    if str(getattr(args, "apps_scope", "") or "").strip().lower() == "all":
-        print(
-            "[warn] batch_harmony_app_tester_KTask.py only supports HARMONY_OS_APPS_IMPORTANT; ignoring --apps-scope all",
-            file=sys.stderr,
-        )
-        args.apps_scope = "important"
-
-    bundles = [normalize_bundle(b) for b in expand_bundle_args(args.apps if args.apps else get_builtin_bundles(args.apps_scope))]
-    bundles = [b for b in bundles if b]
-    # De-duplicate while preserving order.
-    seen: set[str] = set()
-    uniq_bundles: list[str] = []
-    for b in bundles:
-        if b in seen:
-            continue
-        seen.add(b)
-        uniq_bundles.append(b)
-    bundles = uniq_bundles
-
-    important_set = set(HARMONY_OS_APPS_IMPORTANT)
-    skipped = [b for b in bundles if b not in important_set]
-    if skipped:
-        print(
-            f"[warn] Ignoring non-important bundles ({len(skipped)}): {skipped[:8]}{'...' if len(skipped) > 8 else ''}",
-            file=sys.stderr,
-        )
-    bundles = [b for b in bundles if b in important_set]
-    if not bundles:
-        print("No bundles selected after filtering to HARMONY_OS_APPS_IMPORTANT.", file=sys.stderr)
-        return 2
-
-    if args.max_apps and args.max_apps > 0:
-        bundles = bundles[: args.max_apps]
-
-    from phone_agent.traversal_modes import make_explore_prompt, stable_int_seed
-
-    if mode == "task":
-        if not (1 <= int(args.tasks_per_app) <= 50):
-            print("--tasks-per-app must be within 1..50 for KTask task mode.", file=sys.stderr)
-            return 2
-        tasks_plan: dict[str, list[str]] = {
-            b: generate_tasks(b, task_select=args.task_select, seed=int(args.seed or 0))[: int(args.tasks_per_app)]
-            for b in bundles
-        }
-    elif mode == "explore":
-        tasks_plan = {}
-        for b in bundles:
-            tasks: list[str] = []
-            for i in range(1, int(args.tasks_per_app) + 1):
-                s = stable_int_seed("batch_explore", str(args.seed or 0), b, str(i))
-                tasks.append(make_explore_prompt(lang="cn", bundle=b, seed=s))
-            tasks_plan[b] = tasks
-    elif mode == "monkey":
-        tasks_plan = {}
-        for b in bundles:
-            tasks = []
-            for i in range(1, int(args.tasks_per_app) + 1):
-                s = stable_int_seed("batch_monkey", str(args.seed or 0), b, str(i))
-                tasks.append(f"[monkey] random layout traversal (seed={s}) bundle={b}")
-            tasks_plan[b] = tasks
-    else:
-        print(f"Unknown mode: {mode}", file=sys.stderr)
-        return 2
-
-    batch_started_at = datetime.now()
-    # Use microseconds to avoid collisions when launching multiple batches within the same second (e.g. K sweeps / dry-run).
-    batch_id = batch_started_at.strftime("%Y%m%d_%H%M%S_%f")
-
     report_dir = REPO_ROOT / "docs/deploy/batch_app_test"
     report_dir.mkdir(parents=True, exist_ok=True)
+
+    is_resume = bool(resume_from)
+    resume_session_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f") if is_resume else ""
+
+    runs_root = Path(args.runs_root)
+    runs_root.mkdir(parents=True, exist_ok=True)
+
+    tasks_plan: dict[str, list[str]] = {}
+    bundles: list[str] = []
+    runs_group_dir: Path | None = None
+
+    if is_resume:
+        args.write_task_plan = False
+
+        resume_path = Path(resume_from)
+        if not resume_path.is_absolute() and not resume_path.exists():
+            candidate = (REPO_ROOT / resume_path).resolve()
+            if candidate.exists():
+                resume_path = candidate
+
+        batch_id: str | None = None
+        sample_task_meta: dict[str, Any] | None = None
+        if resume_path.exists():
+            runs_group_dir = resume_path
+            batch_id = infer_batch_id_from_runs_group_dir(runs_group_dir)
+            for meta_path in runs_group_dir.rglob("meta.json"):
+                try:
+                    meta_obj = json.loads(meta_path.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                if isinstance(meta_obj, dict):
+                    sample_task_meta = meta_obj
+                    break
+            if not batch_id and isinstance(sample_task_meta, dict):
+                batch_id = _extract_batch_id_from_run_id(str(sample_task_meta.get("run_id") or ""))
+            if not batch_id:
+                m = re.search(r"\d{8}_\d{6}_\d+", runs_group_dir.name)
+                batch_id = m.group(0) if m else None
+            if not batch_id:
+                print(f"[error] Failed to infer batch_id from runs group dir: {runs_group_dir}", file=sys.stderr)
+                return 2
+        else:
+            batch_id = resume_from.strip()
+            if not _looks_like_batch_id(batch_id):
+                print(
+                    f"[error] --resume-from expects a batch_id or existing runs dir; got: {resume_from}",
+                    file=sys.stderr,
+                )
+                return 2
+            runs_group_dir = runs_root / batch_id
+
+        tasks_plan_path = report_dir / f"tasks-{batch_id}.json"
+        if not tasks_plan_path.exists():
+            print(f"[error] tasks plan not found: {tasks_plan_path}", file=sys.stderr)
+            return 2
+        try:
+            raw = json.loads(tasks_plan_path.read_text(encoding="utf-8"))
+        except Exception as e:
+            print(f"[error] Failed to read tasks plan: {tasks_plan_path} ({type(e).__name__}: {e})", file=sys.stderr)
+            return 2
+        if not isinstance(raw, dict):
+            print(f"[error] Invalid tasks plan format (expected dict): {tasks_plan_path}", file=sys.stderr)
+            return 2
+        for k, v in raw.items():
+            bundle = normalize_bundle(str(k))
+            if not bundle or not isinstance(v, list):
+                continue
+            tasks: list[str] = []
+            for it in v:
+                s = str(it or "").strip()
+                if s:
+                    tasks.append(s)
+            tasks_plan[bundle] = tasks
+
+        if isinstance(sample_task_meta, dict):
+            mode_from_meta = str(sample_task_meta.get("mode") or "").strip().lower()
+            if mode_from_meta in ("task", "explore", "monkey") and mode_from_meta and mode_from_meta != mode:
+                print(
+                    f"[warn] Overriding --mode {mode} -> {mode_from_meta} (from resumed runs meta.json)",
+                    file=sys.stderr,
+                )
+                mode = mode_from_meta
+
+        tasks_meta_path = report_dir / f"tasks-meta-{batch_id}.json"
+        if tasks_meta_path.exists():
+            try:
+                tasks_meta = json.loads(tasks_meta_path.read_text(encoding="utf-8"))
+            except Exception:
+                tasks_meta = None
+            if isinstance(tasks_meta, dict):
+                if not int(args.seed or 0) and isinstance(tasks_meta.get("seed"), int):
+                    args.seed = int(tasks_meta.get("seed") or 0)
+                if isinstance(tasks_meta.get("tasks_per_app"), int) and int(tasks_meta.get("tasks_per_app") or 0) > 0:
+                    args.tasks_per_app = int(tasks_meta.get("tasks_per_app") or args.tasks_per_app)
+                if isinstance(tasks_meta.get("task_select"), str) and tasks_meta.get("task_select").strip():
+                    args.task_select = tasks_meta.get("task_select").strip()
+
+        bundles = list(tasks_plan.keys())
+        if args.apps:
+            wanted = {normalize_bundle(x) for x in expand_bundle_args(args.apps)}
+            bundles = [b for b in bundles if b in wanted]
+        if args.max_apps and args.max_apps > 0:
+            bundles = bundles[: args.max_apps]
+
+        important_set = set(HARMONY_OS_APPS_IMPORTANT)
+        skipped = [b for b in bundles if b not in important_set]
+        if skipped:
+            print(
+                f"[warn] Ignoring non-important bundles from tasks plan ({len(skipped)}): {skipped[:8]}{'...' if len(skipped) > 8 else ''}",
+                file=sys.stderr,
+            )
+        bundles = [b for b in bundles if b in important_set]
+        if not bundles:
+            print("No bundles selected after filtering to HARMONY_OS_APPS_IMPORTANT.", file=sys.stderr)
+            return 2
+        tasks_plan = {b: tasks_plan[b] for b in bundles}
+
+    else:
+        if str(getattr(args, "apps_scope", "") or "").strip().lower() == "all":
+            print(
+                "[warn] batch_harmony_app_tester_KTask.py only supports HARMONY_OS_APPS_IMPORTANT; ignoring --apps-scope all",
+                file=sys.stderr,
+            )
+            args.apps_scope = "important"
+
+        bundles = [
+            normalize_bundle(b)
+            for b in expand_bundle_args(args.apps if args.apps else get_builtin_bundles(args.apps_scope))
+        ]
+        bundles = [b for b in bundles if b]
+        # De-duplicate while preserving order.
+        seen: set[str] = set()
+        uniq_bundles: list[str] = []
+        for b in bundles:
+            if b in seen:
+                continue
+            seen.add(b)
+            uniq_bundles.append(b)
+        bundles = uniq_bundles
+
+        important_set = set(HARMONY_OS_APPS_IMPORTANT)
+        skipped = [b for b in bundles if b not in important_set]
+        if skipped:
+            print(
+                f"[warn] Ignoring non-important bundles ({len(skipped)}): {skipped[:8]}{'...' if len(skipped) > 8 else ''}",
+                file=sys.stderr,
+            )
+        bundles = [b for b in bundles if b in important_set]
+        if not bundles:
+            print("No bundles selected after filtering to HARMONY_OS_APPS_IMPORTANT.", file=sys.stderr)
+            return 2
+
+        if args.max_apps and args.max_apps > 0:
+            bundles = bundles[: args.max_apps]
+
+        from phone_agent.traversal_modes import make_explore_prompt, stable_int_seed
+
+        if mode == "task":
+            if not (1 <= int(args.tasks_per_app) <= 50):
+                print("--tasks-per-app must be within 1..50 for KTask task mode.", file=sys.stderr)
+                return 2
+            tasks_plan = {
+                b: generate_tasks(b, task_select=args.task_select, seed=int(args.seed or 0))[: int(args.tasks_per_app)]
+                for b in bundles
+            }
+        elif mode == "explore":
+            tasks_plan = {}
+            for b in bundles:
+                tasks: list[str] = []
+                for i in range(1, int(args.tasks_per_app) + 1):
+                    s = stable_int_seed("batch_explore", str(args.seed or 0), b, str(i))
+                    tasks.append(make_explore_prompt(lang="cn", bundle=b, seed=s))
+                tasks_plan[b] = tasks
+        elif mode == "monkey":
+            tasks_plan = {}
+            for b in bundles:
+                tasks = []
+                for i in range(1, int(args.tasks_per_app) + 1):
+                    s = stable_int_seed("batch_monkey", str(args.seed or 0), b, str(i))
+                    tasks.append(f"[monkey] random layout traversal (seed={s}) bundle={b}")
+                tasks_plan[b] = tasks
+        else:
+            print(f"Unknown mode: {mode}", file=sys.stderr)
+            return 2
+
+        batch_started_at = datetime.now()
+        # Use microseconds to avoid collisions when launching multiple batches within the same second (e.g. K sweeps / dry-run).
+        batch_id = batch_started_at.strftime("%Y%m%d_%H%M%S_%f")
+        runs_group_dir = runs_root / batch_id
+
+    if not runs_group_dir:
+        print("[error] Internal error: runs_group_dir is not set.", file=sys.stderr)
+        return 2
+    runs_group_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.seed:
+        random.seed(args.seed)
+
+    need_model = mode in ("task", "explore")
+    if need_model and not args.base_url:
+        print("Missing --base-url (or set PHONE_AGENT_BASE_URL in .env)", file=sys.stderr)
+        return 2
+
     report_path = report_dir / f"report_{batch_id}.md"
+    if is_resume and args.dry_run and resume_session_id:
+        report_path = report_dir / f"report_{batch_id}.resume_dry_run_{resume_session_id}.md"
     tasks_plan_path = report_dir / f"tasks-{batch_id}.json"
     tasks_meta_path = report_dir / f"tasks-meta-{batch_id}.json"
     taskbank_report_json_path = report_dir / f"taskbank_report_{batch_id}.json"
     taskbank_report_md_path = report_dir / f"taskbank_report_{batch_id}.md"
 
-    if mode == "task":
+    if (not is_resume) and mode == "task":
         report, ok = build_taskbank_report(
             bundles=bundles,
             k=int(args.tasks_per_app),
@@ -1620,11 +1800,46 @@ def main() -> int:
             )
             return 2
 
-    if args.write_task_plan:
+    if args.write_task_plan and not is_resume:
         write_json(tasks_plan_path, tasks_plan)
 
-    runs_root = Path(args.runs_root)
-    runs_root.mkdir(parents=True, exist_ok=True)
+    resume_done_by_bundle: dict[str, set[int]] = {}
+    resume_remaining_by_bundle: dict[str, list[int]] = {}
+    resume_existing_rows: list[dict[str, Any]] = []
+    if is_resume:
+        total_done = 0
+        total_remaining = 0
+        for bundle in bundles:
+            tasks = tasks_plan.get(bundle) or []
+            bundle_no_prefix = bundle[4:] if bundle.startswith("com.") else bundle
+            app_dir = f"{bundle_no_prefix}_t"
+            done: set[int] = set()
+            remaining: list[int] = []
+            for idx in range(1, len(tasks) + 1):
+                run_dir = runs_group_dir / app_dir / f"task{idx:02d}"
+                meta_path = run_dir / "meta.json"
+                if meta_path.exists():
+                    try:
+                        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                    except Exception:
+                        meta = None
+                    if isinstance(meta, dict) and meta.get("ended_at"):
+                        done.add(idx)
+                        total_done += 1
+                        resume_existing_rows.append(
+                            {
+                                "bundle": bundle,
+                                "task_index": idx,
+                                "run_id": meta.get("run_id") or f"{batch_id}~{app_dir}~task{idx:02d}",
+                                "run_dir": str(run_dir),
+                                "status": meta.get("status") or "DONE",
+                            }
+                        )
+                        continue
+                remaining.append(idx)
+                total_remaining += 1
+            resume_done_by_bundle[bundle] = done
+            resume_remaining_by_bundle[bundle] = remaining
 
     if args.dry_run:
         args_dump = dict(vars(args))
@@ -1645,6 +1860,7 @@ def main() -> int:
         md_lines.append(f"- max_steps: {args.max_steps}")
         md_lines.append(f"- delay_s: {delay_s}")
         md_lines.append(f"- runs_root: {runs_root}")
+        md_lines.append(f"- runs_group_dir: {runs_group_dir}")
         md_lines.append(f"- report_path: {report_path}")
         md_lines.append(f"- tasks_plan_path: {tasks_plan_path}")
         if mode == "task":
@@ -1652,6 +1868,18 @@ def main() -> int:
             md_lines.append(f"- taskbank_report_json_path: {taskbank_report_json_path}")
             md_lines.append(f"- taskbank_report_md_path: {taskbank_report_md_path}")
         md_lines.append("")
+
+        if is_resume:
+            md_lines.append("## Resume Summary")
+            md_lines.append("")
+            md_lines.append(f"- resume_from: {resume_from}")
+            md_lines.append("| bundle | done | remaining |")
+            md_lines.append("|---|---:|---:|")
+            for b in bundles:
+                done = resume_done_by_bundle.get(b) or set()
+                remaining = resume_remaining_by_bundle.get(b) or []
+                md_lines.append(f"| {b} | {len(done)} | {len(remaining)} |")
+            md_lines.append("")
 
         md_lines.append("## Apps List")
         md_lines.append("")
@@ -1665,7 +1893,7 @@ def main() -> int:
         md_lines.append(json.dumps(args_dump, ensure_ascii=False, indent=2, sort_keys=True))
         md_lines.append("```")
         md_lines.append("")
-        md_lines.append("已生成任务计划（未执行）。")
+        md_lines.append("已读取任务计划并计算待执行任务（未执行）。" if is_resume else "已生成任务计划（未执行）。")
         md_lines.append("")
         report_path.write_text("\n".join(md_lines), encoding="utf-8")
         print(f"[dry-run] wrote: {report_path}")
@@ -1704,7 +1932,8 @@ def main() -> int:
 
     logs_dir = REPO_ROOT / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
-    log_path = logs_dir / f"batch_harmony_app_tester-{batch_id}.log"
+    log_suffix = f".resume_{resume_session_id}" if is_resume and resume_session_id else ""
+    log_path = logs_dir / f"batch_harmony_app_tester-{batch_id}{log_suffix}.log"
     log_fp = None
     try:
         log_fp = open(log_path, "w", encoding="utf-8")
@@ -1719,8 +1948,10 @@ def main() -> int:
             "need_model": need_model,
             "device_id": device_id,
             "runs_root": str(runs_root),
+            "runs_group_dir": str(runs_group_dir),
             "report_path": str(report_path),
             "tasks_plan_path": str(tasks_plan_path),
+            "resume_from": resume_from if is_resume else "",
             "config": log_cfg,
         }
         log_fp.write("# batch_harmony_app_tester run\n")
@@ -1817,13 +2048,17 @@ def main() -> int:
             return thinking, {"_metadata": "finish", "message": response.replace("finish(message=", "")[1:-2]}
         raise ValueError(f"Failed to parse action: {response}")
 
-    summary_rows: list[dict[str, Any]] = []
+    summary_rows: list[dict[str, Any]] = list(resume_existing_rows) if is_resume else []
 
     execution_plan: list[tuple[str, int, str]] = []
     if args.shuffle_tasks:
         per_bundle: dict[str, list[tuple[int, str]]] = {}
         for bundle in bundles:
-            per_bundle[bundle] = list(enumerate(tasks_plan[bundle], start=1))
+            if is_resume:
+                remaining = resume_remaining_by_bundle.get(bundle) or []
+                per_bundle[bundle] = [(idx, tasks_plan[bundle][idx - 1]) for idx in remaining]
+            else:
+                per_bundle[bundle] = list(enumerate(tasks_plan[bundle], start=1))
             random.shuffle(per_bundle[bundle])
 
         last_bundle: str | None = None
@@ -1839,16 +2074,26 @@ def main() -> int:
             last_bundle = pick
     else:
         for bundle in bundles:
-            for idx, task in enumerate(tasks_plan[bundle], start=1):
-                execution_plan.append((bundle, idx, task))
+            if is_resume:
+                remaining = resume_remaining_by_bundle.get(bundle) or []
+                for idx in remaining:
+                    execution_plan.append((bundle, idx, tasks_plan[bundle][idx - 1]))
+            else:
+                for idx, task in enumerate(tasks_plan[bundle], start=1):
+                    execution_plan.append((bundle, idx, task))
 
     total_runs = len(execution_plan)
     log("Batch run starting")
     log(f"device_id={device_id} base_url={args.base_url} model={args.model}")
     log(f"runs_root={runs_root}")
+    log(f"runs_group_dir={runs_group_dir}")
     log(f"batch_id={batch_id}")
     log(f"report_path={report_path}")
     log(f"tasks_plan_path={tasks_plan_path}")
+    if is_resume:
+        done = sum(len(v or []) for v in resume_done_by_bundle.values())
+        remaining = sum(len(v or []) for v in resume_remaining_by_bundle.values())
+        log(f"[resume] resume_from={resume_from} done={done} remaining={remaining}")
     log(
         f"apps={len(bundles)} total_runs={total_runs} tasks_per_app={args.tasks_per_app} max_steps={args.max_steps} delay_s={delay_s}"
     )
@@ -1876,8 +2121,41 @@ def main() -> int:
             app_dir = f"{bundle_no_prefix}_t"
             test_dir = f"task{int(idx):02d}"
             run_id = f"{batch_id}~{app_dir}~{test_dir}"
-            run_dir = runs_root / batch_id / app_dir / test_dir
+            run_dir = runs_group_dir / app_dir / test_dir
             files_dir = run_dir / "files"
+
+            if is_resume and run_dir.exists():
+                meta_path_existing = run_dir / "meta.json"
+                if meta_path_existing.exists():
+                    try:
+                        meta_existing = json.loads(meta_path_existing.read_text(encoding="utf-8"))
+                    except Exception:
+                        meta_existing = None
+                    if isinstance(meta_existing, dict) and meta_existing.get("ended_at"):
+                        if not any(
+                            row.get("bundle") == bundle and int(row.get("task_index") or 0) == int(idx) for row in summary_rows
+                        ):
+                            summary_rows.append(
+                                {
+                                    "bundle": bundle,
+                                    "task_index": idx,
+                                    "run_id": meta_existing.get("run_id") or run_id,
+                                    "run_dir": str(run_dir),
+                                    "status": meta_existing.get("status") or "DONE",
+                                }
+                            )
+                        log(f"[run {run_no}/{total_runs}] already completed; skip bundle={bundle} task_index={idx}")
+                        continue
+
+                backup_tag = resume_session_id or datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+                backup_dir = run_dir.with_name(f"{run_dir.name}.incomplete_{backup_tag}")
+                try:
+                    run_dir.rename(backup_dir)
+                except Exception as e:
+                    log(f"[warn] Failed to backup incomplete dir: {run_dir} ({type(e).__name__}: {e})")
+                else:
+                    log(f"[resume] Moved incomplete dir: {run_dir} -> {backup_dir}")
+
             files_dir.mkdir(parents=True, exist_ok=True)
 
             meta_path = run_dir / "meta.json"
@@ -3291,6 +3569,7 @@ def main() -> int:
             "created_at": iso_now(),
             "device_id": device_id,
             "runs_root": str(runs_root),
+            "runs_group_dir": str(runs_group_dir),
             "apps": {},
         }
         for bundle, app in merged_by_bundle.items():
@@ -3325,6 +3604,7 @@ def main() -> int:
         md_lines.append(f"- created_at: {report_payload.get('created_at')}")
         md_lines.append(f"- device_id: {device_id}")
         md_lines.append(f"- runs_root: {runs_root}")
+        md_lines.append(f"- runs_group_dir: {runs_group_dir}")
         md_lines.append("")
         md_lines.append("## Summary")
         md_lines.append("")
@@ -3412,7 +3692,7 @@ def main() -> int:
         except Exception:
             pass
 
-    print(f"Saved runs to: {runs_root}")
+    print(f"Saved runs to: {runs_group_dir}")
     print(f"Wrote report: {report_path}")
     return 0
 

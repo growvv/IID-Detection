@@ -26,6 +26,10 @@
 - `--shuffle-tasks`：将所有 app 的任务混排执行（避免连续命中同一个 app）
 - `--max-steps <int>`：每条任务的最大步数（默认 20）
 - `--delay/--delays <seconds>`：每步操作间隔（默认 1.0）
+- `--resume-from <batch_id|runs_group_dir>`：续跑“剩下的任务”
+  - 传 `batch_id`：从 `docs/deploy/web_runs/<batch_id>/...` 里续跑（默认 runs 目录结构）
+  - 传 `runs_group_dir`：从某个已有 runs 目录续跑（目录下应包含 `<app_dir>/taskXX/meta.json`）
+  - 判定“已跑过”：`meta.json` 中存在 `ended_at`
 
 ## 产物（输出文件）
 
@@ -61,6 +65,20 @@ python scripts/batch_harmony_app_tester_KTask.py --mode task --base-url http://2
 
 ```powershell
 .\scripts\run_ktask_experiment.ps1 -KList "5,10,20,30,40,50" -Seed 123 -TaskSelect stratified -MaxSteps 20 -Delay 1 -DryRun
+```
+
+### 4) 续跑剩余任务（resume）
+
+先用 dry-run 看看每个 app 还剩多少任务未跑：
+
+```bash
+python scripts/batch_harmony_app_tester_KTask.py --dry-run --resume-from docs/deploy/web_runs/20260123_235824_606992-ktask
+```
+
+然后直接续跑（会跳过已完成的 taskXX；对未完成/中断的 taskXX 会先备份目录再重跑）：
+
+```bash
+python scripts/batch_harmony_app_tester_KTask.py --resume-from docs/deploy/web_runs/20260123_235824_606992-ktask --base-url http://211.71.15.50:8100/v1 --model autoglm-phone-9b --max-steps 20 --delay 1
 ```
 
 ## 注意事项
