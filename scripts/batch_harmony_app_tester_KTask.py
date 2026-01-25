@@ -199,13 +199,10 @@ def _extract_batch_id_from_run_id(run_id: str) -> str | None:
     return prefix if _looks_like_batch_id(prefix) else None
 
 
-def infer_batch_id_from_runs_group_dir(runs_group_dir: Path) -> str | None:
-    """
-    Try to infer batch_id from an existing runs group dir by reading any task's meta.json.
-
-    Expected layout:
-      <runs_group_dir>/<app_dir>/taskXX/meta.json
-    """
+def collect_batch_id_counts_from_runs_group_dir(runs_group_dir: Path) -> tuple[Counter[str], dict[str, dict[str, Any]]]:
+    """Collect batch_id counts from all task meta.json under a runs group dir."""
+    counts: Counter[str] = Counter()
+    sample_meta_by_batch: dict[str, dict[str, Any]] = {}
     try:
         for meta_path in runs_group_dir.rglob("meta.json"):
             try:
@@ -216,11 +213,14 @@ def infer_batch_id_from_runs_group_dir(runs_group_dir: Path) -> str | None:
                 continue
             run_id = meta.get("run_id")
             batch_id = _extract_batch_id_from_run_id(run_id) if isinstance(run_id, str) else None
-            if batch_id:
-                return batch_id
+            if not batch_id:
+                continue
+            counts[batch_id] += 1
+            if batch_id not in sample_meta_by_batch:
+                sample_meta_by_batch[batch_id] = meta
     except Exception:
-        return None
-    return None
+        return counts, sample_meta_by_batch
+    return counts, sample_meta_by_batch
 
 
 def write_json(path: Path, obj: Any) -> None:
@@ -1376,8 +1376,17 @@ def main() -> int:
         args.base_url = str(args.base_url).rstrip("/")
 
     resume_from = str(getattr(args, "resume_from", "") or "").strip()
+    resume_batch_id_override = ""
+    if "::" in resume_from:
+        left, right = resume_from.rsplit("::", 1)
+        if right.strip():
+            resume_from = left.strip()
+            resume_batch_id_override = right.strip()
     mode = str(getattr(args, "mode", "task") or "task").strip().lower()
     check_launch = bool(getattr(args, "check_launch", False))
+    if resume_batch_id_override and not resume_from:
+        print("[error] --resume-from '<runs_group_dir>::<batch_id>' requires a non-empty runs_group_dir.", file=sys.stderr)
+        return 2
     if check_launch and resume_from:
         print("--resume-from cannot be used with --check-launch.", file=sys.stderr)
         return 2
@@ -1587,24 +1596,70 @@ def main() -> int:
         sample_task_meta: dict[str, Any] | None = None
         if resume_path.exists():
             runs_group_dir = resume_path
-            batch_id = infer_batch_id_from_runs_group_dir(runs_group_dir)
-            for meta_path in runs_group_dir.rglob("meta.json"):
-                try:
-                    meta_obj = json.loads(meta_path.read_text(encoding="utf-8"))
-                except Exception:
-                    continue
-                if isinstance(meta_obj, dict):
-                    sample_task_meta = meta_obj
-                    break
-            if not batch_id and isinstance(sample_task_meta, dict):
-                batch_id = _extract_batch_id_from_run_id(str(sample_task_meta.get("run_id") or ""))
-            if not batch_id:
-                m = re.search(r"\d{8}_\d{6}_\d+", runs_group_dir.name)
-                batch_id = m.group(0) if m else None
+            name_batch_id = None
+            m = re.search(r"\d{8}_\d{6}_\d+", runs_group_dir.name)
+            name_batch_id = m.group(0) if m else None
+
+            batch_counts, sample_meta_by_batch = collect_batch_id_counts_from_runs_group_dir(runs_group_dir)
+            if not batch_counts and not name_batch_id:
+                print(
+                    f"[error] Failed to infer batch_id from empty runs dir (no meta.json and no batch_id in dir name): {runs_group_dir}",
+                    file=sys.stderr,
+                )
+                print(
+                    "Hint: pass explicit batch id: --resume-from '<runs_group_dir>::<batch_id>'",
+                    file=sys.stderr,
+                )
+                return 2
+
+            if resume_batch_id_override:
+                if not _looks_like_batch_id(resume_batch_id_override):
+                    print(
+                        f"[error] Invalid resume batch_id override: {resume_batch_id_override} (expected YYYYMMDD_HHMMSS_micro)",
+                        file=sys.stderr,
+                    )
+                    return 2
+                batch_id = resume_batch_id_override
+            else:
+                # Prefer batch_id from directory name if a tasks plan exists for it.
+                if name_batch_id and (report_dir / f"tasks-{name_batch_id}.json").exists():
+                    batch_id = name_batch_id
+                else:
+                    candidates = [bid for bid in batch_counts.keys() if (report_dir / f"tasks-{bid}.json").exists()]
+                    if len(candidates) == 1:
+                        batch_id = candidates[0]
+                    elif len(candidates) > 1:
+                        candidates.sort(key=lambda x: int(batch_counts.get(x) or 0), reverse=True)
+                        batch_id = candidates[0]
+                    elif name_batch_id:
+                        batch_id = name_batch_id
+                    elif batch_counts:
+                        batch_id = batch_counts.most_common(1)[0][0]
+
             if not batch_id:
                 print(f"[error] Failed to infer batch_id from runs group dir: {runs_group_dir}", file=sys.stderr)
                 return 2
+
+            if batch_counts and len(batch_counts) > 1 and not resume_batch_id_override:
+                counts_str = ", ".join(f"{k}={v}" for k, v in batch_counts.most_common())
+                print(
+                    f"[warn] Multiple batch_ids detected under runs dir; using batch_id={batch_id}. counts=({counts_str}). "
+                    "To override: --resume-from '<runs_group_dir>::<batch_id>'",
+                    file=sys.stderr,
+                )
+            elif not batch_counts:
+                print(
+                    f"[info] No meta.json found under runs dir; assuming 0 tasks executed yet. batch_id={batch_id}",
+                    file=sys.stderr,
+                )
+
+            sample_task_meta = sample_meta_by_batch.get(batch_id) or (
+                next(iter(sample_meta_by_batch.values())) if sample_meta_by_batch else None
+            )
         else:
+            if resume_batch_id_override:
+                print(f"[error] runs_group_dir not found: {resume_path}", file=sys.stderr)
+                return 2
             batch_id = resume_from.strip()
             if not _looks_like_batch_id(batch_id):
                 print(

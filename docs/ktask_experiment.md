@@ -29,6 +29,7 @@
 - `--resume-from <batch_id|runs_group_dir>`：续跑“剩下的任务”
   - 传 `batch_id`：从 `docs/deploy/web_runs/<batch_id>/...` 里续跑（默认 runs 目录结构）
   - 传 `runs_group_dir`：从某个已有 runs 目录续跑（目录下应包含 `<app_dir>/taskXX/meta.json`）
+  - 如 `runs_group_dir` 下混有多个 batch_id，可用 `runs_group_dir::batch_id` 指定要续跑的批次
   - 判定“已跑过”：`meta.json` 中存在 `ended_at`
 
 ## 产物（输出文件）
@@ -79,6 +80,12 @@ python scripts/batch_harmony_app_tester_KTask.py --dry-run --resume-from docs/de
 
 ```bash
 python scripts/batch_harmony_app_tester_KTask.py --resume-from docs/deploy/web_runs/20260123_235824_606992-ktask --base-url http://211.71.15.50:8100/v1 --model autoglm-phone-9b --max-steps 20 --delay 1
+```
+
+如果同一个 `runs_group_dir` 混有多个批次，可以显式指定 batch_id：
+
+```bash
+python scripts/batch_harmony_app_tester_KTask.py --dry-run --resume-from docs/deploy/web_runs/20260123_235824_606992-ktask::20260124_203524_118591
 ```
 
 ## 注意事项
