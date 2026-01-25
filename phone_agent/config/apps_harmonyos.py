@@ -18,6 +18,7 @@ APP_ABILITIES: dict[str, str] = {
     "com.ss.hm.article.news": "MainAbility",
     "com.ss.hm.ugc.aweme": "MainAbility",
     "com.taobao.taobao4hmos": "Taobao_mainAbility",
+    "com.tencent.meeting.app": "NXHostUIAbility",
     "com.tencent.videohm": "AppAbility",
     "com.ximalaya.ting.xmharmony": "MainBundleAbility",
     "com.zhihu.hmos": "PhoneAbility",
@@ -106,6 +107,7 @@ APP_PACKAGES: dict[str, str] = {
     # "七猫免费小说": "com.kmxs.reader",  # 未在 hdc 列表中找到
     # Productivity
     "飞书": "com.ss.feishu",
+    "腾讯会议": "com.tencent.meeting.app",
     # "QQ邮箱": "com.tencent.androidqqmail",  # 未在 hdc 列表中找到
     # AI & Tools
     "豆包": "com.larus.nova.hm",
@@ -250,10 +252,29 @@ def get_app_name(package_name: str) -> str | None:
     Returns:
         The display name of the app, or None if not found.
     """
-    for name, package in APP_PACKAGES.items():
-        if package == package_name:
-            return name
-    return None
+    candidates = [name for name, package in APP_PACKAGES.items() if package == package_name]
+    if not candidates:
+        return None
+
+    def score(name: str) -> tuple[int, int, str]:
+        # Prefer a short Chinese display name when multiple aliases exist.
+        has_cjk = any("\u4e00" <= ch <= "\u9fff" for ch in name)
+        return (0 if has_cjk else 1, len(name), name)
+
+    candidates.sort(key=score)
+    return candidates[0]
+
+
+def build_bundle_to_app_name_cn() -> dict[str, str]:
+    """
+    Build a best-effort mapping: bundleName -> canonical Chinese display name.
+
+    Notes:
+    - `APP_PACKAGES` is name -> bundle; many bundles have multiple aliases.
+    - The canonical name is chosen with a simple heuristic (prefer Chinese + shorter).
+    """
+    bundles = sorted({b for b in APP_PACKAGES.values() if b})
+    return {b: (get_app_name(b) or b) for b in bundles}
 
 
 def list_supported_apps() -> list[str]:
@@ -264,3 +285,7 @@ def list_supported_apps() -> list[str]:
         List of app names.
     """
     return list(APP_PACKAGES.keys())
+
+
+# Best-effort bundleName -> 中文名 mapping (for prompts/guards/logging).
+BUNDLE_TO_APP_NAME_CN: dict[str, str] = build_bundle_to_app_name_cn()

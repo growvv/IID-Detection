@@ -787,6 +787,9 @@ def detect_hdc_device(preferred_bundles: list[str] | None = None) -> str:
 
 def categorize_bundle(bundle: str) -> str:
     b = bundle.lower()
+    # NOTE: simple "k in b" substring checks can be overly broad (e.g. "ting" matches "meeting").
+    # Keep a tokenized view for short/ambiguous keywords.
+    segments = b.replace("-", ".").replace("_", ".").split(".")
     if any(k in b for k in ("taobao", "tmall", "jd.", "pinduoduo", "vip", "dewu", "idlefish", "zhuanzhuan", "hippo", "ddmc", "samsclub", "damai", "cainiao")):
         return "ecommerce"
     if any(k in b for k in ("unionpay", "hexin", "eastmoney", "alipay", "bank", "icbc", "ccb", "cmb", "psbc", "pingan")):
@@ -797,7 +800,7 @@ def categorize_bundle(bundle: str) -> str:
         return "travel"
     if any(k in b for k in ("aweme", "mgtv", "kuaishou", "bili", "videohm", "qiyi", "youku", "yangshipin", "cmvideohm", "taobaolive")):
         return "video"
-    if any(k in b for k in ("qqmusic", "kugou", "music", "ximalaya", "ting", "fm", "read", "novel")):
+    if any(k in b for k in ("qqmusic", "kugou", "music", "ximalaya", "fm", "read", "novel")) or "ting" in segments:
         return "audio_reading"
     if any(k in b for k in ("weibo", "mqq", "xhs", "zhihu", "wechat", "douban")):
         return "social"
@@ -870,11 +873,21 @@ def order_taskbank_items(bundle: str, *, task_select: str, seed: int) -> list[An
 
 def make_task_guard(bundle: str) -> str:
     # Stable per-bundle guard to reduce cross-app drift; core tasks should follow after "任务：".
+    try:
+        from phone_agent.config.apps_harmonyos import BUNDLE_TO_APP_NAME_CN as _BUNDLE_TO_APP_NAME_CN  # type: ignore
+    except Exception:
+        _BUNDLE_TO_APP_NAME_CN = {}
+    app_name = _BUNDLE_TO_APP_NAME_CN.get(bundle)
+    head = (
+        f"你正在测试鸿蒙应用《{app_name}》（bundleName: {bundle}），应用已通过 bundle 启动。"
+        if app_name
+        else f"你正在测试鸿蒙应用（bundleName: {bundle}），应用已通过 bundle 启动。"
+    )
     return (
-        f"你正在测试鸿蒙应用（bundleName: {bundle}），应用已通过 bundle 启动。"
-        "请尽量探索不同页面/功能，但避免登录、支付、下单、转账、发帖/评论发布等不可逆操作。"
-        "如遇到登录/授权/定位/通知权限弹窗，优先选择取消/暂不/稍后/返回。"
-        "不要打开其他应用。任务："
+        head
+        + "请尽量探索不同页面/功能，但避免登录、支付、下单、转账、发帖/评论发布等不可逆操作。"
+        + "如遇到登录/授权/定位/通知权限弹窗，优先选择取消/暂不/稍后/返回。"
+        + "不要打开其他应用；即使任务描述看起来更适合其它应用，也不要切换/启动其它应用，请在当前应用内尽量完成或返回/等待后继续探索当前应用。任务："
     )
 
 
@@ -2989,6 +3002,36 @@ def main() -> int:
                     final_message = msg
                     persist_meta({"status": "FAIL", "message": msg, "steps": step_index})
                     break
+
+                # Guard: do not allow cross-app Launch in batch app tests.
+                if action.get("_metadata") == "do" and action.get("action") == "Launch":
+                    requested_app = str(action.get("app") or "").strip()
+                    if requested_app:
+                        try:
+                            from phone_agent.config.apps_harmonyos import APP_PACKAGES, BUNDLE_TO_APP_NAME_CN  # type: ignore
+                        except Exception:
+                            APP_PACKAGES, BUNDLE_TO_APP_NAME_CN = {}, {}
+                        allowed = (
+                            requested_app == bundle
+                            or requested_app == (BUNDLE_TO_APP_NAME_CN.get(bundle) or "")
+                            or APP_PACKAGES.get(requested_app) == bundle
+                        )
+                        if not allowed:
+                            persist_event(
+                                {
+                                    "type": "blocked_launch",
+                                    "ts": now_ts(),
+                                    "index": step_index,
+                                    "target_bundle": bundle,
+                                    "requested_app": requested_app,
+                                    "override_action": "Wait",
+                                }
+                            )
+                            log(
+                                f"[run {run_no}/{total_runs} step {step_index}] blocked Launch(app={requested_app})"
+                                f" target={bundle} -> Wait"
+                            )
+                            action = {"_metadata": "do", "action": "Wait"}
 
                 log(f"[run {run_no}/{total_runs} step {step_index}] execute action={action.get('action')}")
                 result = action_handler.execute(action, screenshot.width, screenshot.height)
