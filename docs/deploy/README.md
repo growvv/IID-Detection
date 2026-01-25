@@ -10,6 +10,21 @@
 - 批量报告：`docs/deploy/batch_app_test/report_*.md`
 - 步数统计：`python scripts/batch_steps_report.py web_runs/<batch_ts>`（输出 `docs/deploy/batch_app_test/steps_report_<batch_ts>.{json,md}`）
 
+## web_runs 目录整理工具
+
+有时需要对 `docs/deploy/web_runs/` 下的批量运行目录做“任务编号重排”或“合并两个目录”。
+
+- 批量重命名（将每个 app 下的 taskXX 从指定起始编号开始）：
+  - 预览：`python scripts/rename_task_folders.py --root-dir docs/deploy/web_runs/<run_id> --start-index 11 --dry-run`
+  - 执行：去掉 `--dry-run`
+  - 连续编号：加 `--sequential`
+- 合并两个目录（将 dir2 的 task 追加到 dir1 同名 app 下，编号在 dir1 最大 task 后续上）：
+  - 预览：`python scripts/merge_task_dirs.py --dest-dir docs/deploy/web_runs/<dir1> --src-dir docs/deploy/web_runs/<dir2> --dry-run`
+  - 执行：去掉 `--dry-run`
+  - 直接搬运：加 `--move`
+
+说明：以上脚本只处理形如 `task\\d+` 的子文件夹，其它文件/目录会被忽略。
+
 ## 启动批量测试（含大图小用检测）
 
 ```bash

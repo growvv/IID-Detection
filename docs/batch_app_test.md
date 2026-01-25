@@ -17,6 +17,13 @@
 - 运行记录写入（按批次组织）：`docs/deploy/web_runs/<batch_ts>/<bundle_no_com>_t/taskXX/`
 - 任务计划写入：`docs/deploy/batch_app_test/tasks-<batch_ts>.json`（可用 `--no-write-task-plan` 关闭；避免覆盖历史）
 
+### web_runs 目录整理（可选）
+
+如果需要对已有 runs 做“任务编号重排”（例如从 task11 开始）或“合并两个 runs”：
+
+- 重排 task 目录：`python scripts/rename_task_folders.py --root-dir docs/deploy/web_runs/<batch_ts> --start-index 11 --dry-run`
+- 合并两个 runs：`python scripts/merge_task_dirs.py --dest-dir docs/deploy/web_runs/<dir1> --src-dir docs/deploy/web_runs/<dir2> --dry-run`
+
 ## 遍历模式
 
 批量脚本支持 `--mode` 切换遍历方式：
