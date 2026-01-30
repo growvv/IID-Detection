@@ -35,7 +35,7 @@ scene,其他(启动页),Launch & Splash
 region_component,主内容区::Banner/轮播图,Main Content Area::Banner
 region_component,主内容区::内容配图,Main Content Area::Content Illustration
 region_component,主内容区::商品主图,Main Content Area::Primary Product Image
-region_component,主内容区::商品列表缩略图,Main Content Area::Product List Thumbnail
+region_component,主内容区::商品列表缩略图,Main Content Area::Product Thumbnail
 region_component,主内容区::图标/按钮图标,Main Content Area::Button Icon
 region_component,主内容区::地图/定位图,Main Content Area::Location
 region_component,主内容区::头像,Main Content Area::Avatar
@@ -45,9 +45,9 @@ region_component,主内容区::其他(卡片式布局),Main Content Area::Other 
 region_component,主内容区::其他(搜索框),Main Content Area::Search Box
 region_component,主内容区::其他(消息通知列表),Main Content Area::Other (Notifications List)
 region_component,其他(聊天列表区)::头像,Other (Chat List Area)::Avatar
-region_component,列表/网格区::商品列表缩略图,List Area::Product List Thumbnail
+region_component,列表/网格区::商品列表缩略图,List Area::Product Thumbnail
 region_component,功能模块区::商品主图,Module Area::Primary Product Image
-region_component,功能模块区::商品列表缩略图,Module Area::Product List Thumbnail
+region_component,功能模块区::商品列表缩略图,Module Area::Product Thumbnail
 region_component,功能模块区::图标/按钮图标,Module Area::Button Icon
 region_component,功能模块区::头像,Module Area::Avatar
 region_component,底部导航栏::图标/按钮图标,Bottom Navigation Bar::Button Icon

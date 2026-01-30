@@ -67,3 +67,9 @@ docs/deploy/batch_app_test/
 
 # Analysis outputs (keep only .py scripts)
 analysis/*/
+draw/*
+docs/*
+plots/*/
+plot/*
+report/*
+.venv/*

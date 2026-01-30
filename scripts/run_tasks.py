@@ -11,9 +11,11 @@ def run_commands():
     cmd1 = [
         python_exe, "scripts/batch_harmony_app_tester.py",
         "--mode", "monkey",
-        "--tasks-per-app", "10",
-        "--max-steps", "100",
+        "--apps-scope", "all",
+        "--tasks-per-app", "5",
+        "--max-steps", "50",
         "--delays", "2",
+        "--dry-run",
         "--shuffle-tasks",
         "--clear-before-task",
         "--clear-between-apps"
@@ -24,11 +26,13 @@ def run_commands():
     cmd2 = [
         python_exe, "scripts/batch_harmony_app_tester.py",
         "--mode", "explore",
-        "--apps", "com.taobao.taobao4hmos", "com.ss.hm.article.news", "com.xingin.xhs_hos", "yylx.danmaku.bili", "com.sankuai.hmeituan", "com.ss.hm.ugc.aweme", "com.tencent.wechat",
+        "--apps-scope", "all",
         "--tasks-per-app", "10",
         "--max-steps", "20",
-        "--delays", "2",
+        "--delays", "1",
         "--shuffle-tasks",
+        "--rerun-report", "docs/deploy/batch_app_test/report_20260126_205511.md",
+        #"--dry-run",
         "--clear-before-task",
         "--clear-between-apps"
         # "--dry-run"  # This flag indicates no actual actions will be performed

@@ -151,6 +151,19 @@ python scripts/batch_harmony_app_tester.py \
   --dry-run
 ```
 
+## 重跑未 PASS 任务（从 report）
+
+批量跑完后，如果 `docs/deploy/batch_app_test/report_*.md` 里有未 PASS 的任务（例如 `FAIL/SKIP/NEEDS_MANUAL`），可直接指定 report 重跑：
+
+```bash
+python scripts/batch_harmony_app_tester.py \
+  --rerun-report docs/deploy/batch_app_test/report_<batch_id>.md
+```
+
+说明：
+- 默认会重跑 report 表格里所有 `status != PASS` 的任务。
+- 为保证任务文本一致，会优先读取同目录下的 `tasks-<batch_id>.json`（若缺失则按当前脚本逻辑重新生成）。
+
 ## 查看结果
 
 - 运行记录目录：`docs/deploy/web_runs/`（截图较多，默认已被 `.gitignore` 忽略）

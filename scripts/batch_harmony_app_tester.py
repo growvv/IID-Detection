@@ -50,9 +50,9 @@ HARMONY_OS_APPS_IMPORTANT: list[str] = [
 
 HARMONY_OS_APPS: list[str] = [
     # Shopping & E-commerce (购物与电商)
-    "com.jd.hm.mall",                # 京东 (JD.com)
+    # "com.jd.hm.mall",                # 京东 (JD.com)
     "com.xunmeng.pinduoduo.hos",     # 拼多多 (Pinduoduo)
-    "com.taobao.taobao4hmos",        # 淘宝 (Taobao)
+    # "com.taobao.taobao4hmos",        # 淘宝 (Taobao)
     "com.tmall.tmall4hmos",          # 天猫 (Tmall)
     "com.vip.hosapp",                # 唯品会 (Vipshop)
     "com.dewu.hos",                  # 得物 (Poizon/Dewu)
@@ -65,23 +65,22 @@ HARMONY_OS_APPS: list[str] = [
     "cn.damai.hongmeng",             # 大麦 (Damai)
 
     # Finance & Banking (金融与银行)
-    "com.alipay.mobile.client",            # 支付宝 (Alipay)
+    # "com.alipay.mobile.client",            # 支付宝 (Alipay)
     "com.icbc.harmonyclient",              # 中国工商银行 (ICBC)
     "com.ccb.mobilebank.hm",               # 中国建设银行 (CCB)
     "com.bankabc.openharmonyapp.release",  # 中国农业银行 (ABC)
     "com.cmbchina.harmony",                # 招商银行 (CMB)
     "com.psbc.mbank.hm",                   # 邮储银行 (PSBC)
     "com.usb.right",                       # 北京银行 (Bank of Beijing - 京彩生活)
-    "com.pingan.oharm.carowner",           # 平安好车主 (Ping An Auto Owner)
+    # "com.pingan.oharm.carowner",           # 平安好车主 (Ping An Auto Owner)
 
     # Social & Communication (社交与通讯)
     "com.sina.weibo.stage",          # 微博 (Weibo)
     "com.tencent.mqq",               # QQ
-    "com.xingin.xhs_hos",            # 小红书 (Xiaohongshu/Red)
+    # "com.xingin.xhs_hos",            # 小红书 (Xiaohongshu/Red)
     "com.larus.nova.hm",             # Soul
     "com.baidu.baiduapp",            # 百度 (Baidu App)
     "com.zhihu.hmos",                # 知乎 (Zhihu)
-    "cn.icheny.wechat",              # 微信 (WeChat - 鸿蒙原生版)
 
     # Office & Productivity (办公与效率)
     "com.dingtalk.hmos",             # 钉钉 (DingTalk)
@@ -97,9 +96,9 @@ HARMONY_OS_APPS: list[str] = [
     "com.tianyancha.skyeye.hm",      # 天眼查 (Tianyancha)
 
     # Video, Music & Entertainment (影音娱乐)
-    "com.ss.hm.ugc.aweme",           # 抖音 (Douyin/TikTok)
+    # "com.ss.hm.ugc.aweme",           # 抖音 (Douyin/TikTok)
     "com.kuaishou.hmapp",            # 快手 (Kuaishou)
-    "yylx.danmaku.bili",             # 哔哩哔哩 (Bilibili)
+    # "yylx.danmaku.bili",             # 哔哩哔哩 (Bilibili)
     "com.tencent.videohm",           # 腾讯视频 (Tencent Video)
     "com.qiyi.video.hmy",            # 爱奇艺 (iQIYI)
     "com.youku.next",                # 优酷 (Youku)
@@ -117,7 +116,7 @@ HARMONY_OS_APPS: list[str] = [
     "com.taobao.movie.hongmeng",     # 淘票票 (Tao Piao Piao)
 
     # Life & Local Services (生活服务)
-    "com.sankuai.hmeituan",          # 美团 (Meituan)
+    # "com.sankuai.hmeituan",          # 美团 (Meituan)
     "com.meituan.takeaway",          # 美团外卖 (Meituan Waimai)
     "me.ele.eleme",                  # 饿了么 (Ele.me)
     "com.sankuai.dianping",          # 大众点评 (Dianping)
@@ -127,10 +126,10 @@ HARMONY_OS_APPS: list[str] = [
     "com.cainiao.cainiao4hmos",      # 菜鸟 (Cainiao)
     "com.lucky.luckincoffee",        # 瑞幸咖啡 (Luckin Coffee)
     "com.yumc.kfc.superapp",         # 肯德基 (KFC)
-    "com.sunboxsoft.charge.institute.hmos", # 网上国网 (State Grid / e-Charging)
+    # "com.sunboxsoft.charge.institute.hmos", # 网上国网 (State Grid / e-Charging)
 
     # Travel & Transport (出行与旅游)
-    "com.amap.hmapp",                # 高德地图 (Amap/Gaode)
+    # "com.amap.hmapp",                # 高德地图 (Amap/Gaode)
     "com.tencent.mtthm",             # 腾讯地图 (Tencent Maps)
     "com.sdu.didi.hmos.psnger",      # 滴滴出行 (Didi Chuxing)
     "com.ctrip.harmonynext",         # 携程旅行 (Ctrip)
@@ -145,7 +144,7 @@ HARMONY_OS_APPS: list[str] = [
     "com.easy.hmos.abroad",          # 无忧行 (JegoTrip/China Mobile International)
 
     # News & Information (新闻资讯)
-    "com.ss.hm.article.news",        # 今日头条 (Toutiao)
+    # "com.ss.hm.article.news",        # 今日头条 (Toutiao)
     "com.tencent.hm.news",           # 腾讯新闻 (Tencent News)
     "com.sina.news.hm.next",         # 新浪新闻 (Sina News)
     "com.ss.dcar.auto",              # 懂车帝 (Dongchedi)
@@ -163,12 +162,12 @@ HARMONY_OS_APPS: list[str] = [
 
     # Education (教育学习)
     "com.zuoyebang.homework",        # 作业帮 (Zuoyebang)
-    "com.kuaiduizuoye.hm",           # 快对 (Kuaiduizuoye)
+    # "com.kuaiduizuoye.hm",           # 快对 (Kuaiduizuoye)
     "com.baicizhan.bcz.hm",          # 百词斩 (Baicizhan)
     "com.hm.youdao",                 # 网易有道词典 (Youdao Dictionary)
-    "com.ihuman.words",              # 洪恩识字 (iHuman)
+    # "com.ihuman.words",              # 洪恩识字 (iHuman)
     "com.jiaxiao.driveharmony",      # 驾考宝典 (Jiakaobaodian)
-    "com.sinyee.babybus.recommendapp.hos", # 宝宝巴士 (BabyBus)
+    # "com.sinyee.babybus.recommendapp.hos", # 宝宝巴士 (BabyBus)
 
     # Tools & System (工具与系统)
     "com.xunlei.thunder",            # 迅雷 (Xunlei)
@@ -317,6 +316,75 @@ def make_run_id(bundle: str, task_index: int) -> str:
 def write_json(path: Path, obj: Any) -> None:
     path.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+
+def read_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _argv_has_any(*names: str) -> bool:
+    argv = sys.argv[1:]
+    for arg in argv:
+        for name in names:
+            if arg == name or arg.startswith(name + "="):
+                return True
+    return False
+
+
+def _parse_md_table_row(line: str) -> list[str]:
+    s = str(line or "").strip()
+    if not s.startswith("|"):
+        return []
+    parts = [p.strip() for p in s.strip("|").split("|")]
+    if not parts:
+        return []
+    return parts
+
+
+def parse_batch_report_md(report_path: Path) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    text = report_path.read_text(encoding="utf-8")
+    lines = text.splitlines()
+
+    meta: dict[str, str] = {}
+    for line in lines:
+        m = re.match(r"^-\s*([A-Za-z0-9_]+)\s*:\s*(.*)\s*$", str(line or ""))
+        if not m:
+            continue
+        meta[m.group(1)] = (m.group(2) or "").strip()
+
+    header_idx: int | None = None
+    for i, line in enumerate(lines):
+        cols = _parse_md_table_row(line)
+        if len(cols) < 4:
+            continue
+        head = [c.lower() for c in cols[:4]]
+        if head == ["bundle", "task", "status", "run_id"]:
+            header_idx = i
+            break
+
+    runs: list[dict[str, Any]] = []
+    if header_idx is None:
+        return meta, runs
+
+    for line in lines[header_idx + 2 :]:
+        if not str(line or "").strip().startswith("|"):
+            break
+        cols = _parse_md_table_row(line)
+        if len(cols) < 4:
+            continue
+        try:
+            task_index = int(str(cols[1]).strip())
+        except Exception:
+            continue
+        runs.append(
+            {
+                "bundle": normalize_bundle(str(cols[0])),
+                "task_index": task_index,
+                "status": str(cols[2]).strip(),
+                "run_id": str(cols[3]).strip(),
+            }
+        )
+
+    return meta, runs
 
 def append_ndjson(path: Path, obj: Any) -> None:
     with path.open("a", encoding="utf-8") as f:
@@ -1255,6 +1323,14 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Clear background apps when switching to a different app (only when shuffle is off, default: disabled).",
     )
+    p.add_argument(
+        "--rerun-report",
+        default="",
+        help=(
+            "Rerun tasks whose status is not PASS based on an existing report_*.md "
+            "(e.g. docs/deploy/batch_app_test/report_20260126_205511.md)."
+        ),
+    )
     p.add_argument("--runs-root", default=str((REPO_ROOT / "docs/deploy/web_runs").resolve()))
     p.add_argument("--dry-run", action="store_true", help="Only generate tasks + report placeholders, do not execute.")
     p.add_argument("--seed", type=int, default=0, help="Random seed for run_id generation.")
@@ -1275,11 +1351,125 @@ def main() -> int:
     if getattr(args, "base_url", None):
         args.base_url = str(args.base_url).rstrip("/")
 
+    rerun_report = str(getattr(args, "rerun_report", "") or "").strip()
+    rerun_report_path: Path | None = None
+    rerun_meta: dict[str, str] = {}
+    rerun_runs: list[dict[str, Any]] = []
+    rerun_batch_id = ""
+    rerun_tasks_plan_src: dict[str, Any] | None = None
+
+    if rerun_report:
+        rp = Path(rerun_report)
+        if not rp.is_absolute() and not rp.exists():
+            candidate = (REPO_ROOT / rp).resolve()
+            if candidate.exists():
+                rp = candidate
+        if not rp.exists():
+            print(f"[error] --rerun-report not found: {rerun_report}", file=sys.stderr)
+            return 2
+
+        rerun_report_path = rp
+        rerun_meta, rerun_runs = parse_batch_report_md(rp)
+        if not rerun_runs:
+            print(f"[error] No runs table found in report: {rp}", file=sys.stderr)
+            return 2
+
+        for row in rerun_runs:
+            run_id = str(row.get("run_id") or "")
+            if "~" in run_id:
+                rerun_batch_id = run_id.split("~", 1)[0]
+                break
+        if not rerun_batch_id:
+            m = re.search(r"report_(\d{8}_\d{6}(?:_\d{6})?)", str(rp.name))
+            if m:
+                rerun_batch_id = m.group(1)
+
+        # Apply config from report unless explicitly set via CLI.
+        if rerun_meta.get("base_url") and not _argv_has_any("--base-url"):
+            args.base_url = str(rerun_meta["base_url"]).rstrip("/")
+        if rerun_meta.get("model") and not _argv_has_any("--model"):
+            args.model = str(rerun_meta["model"]).strip()
+        if rerun_meta.get("device_id") and not _argv_has_any("--device-id"):
+            args.device_id = str(rerun_meta["device_id"]).strip()
+        if rerun_meta.get("tasks_per_app") and not _argv_has_any("--tasks-per-app"):
+            try:
+                args.tasks_per_app = int(str(rerun_meta["tasks_per_app"]).strip())
+            except Exception:
+                pass
+        if rerun_meta.get("max_steps") and not _argv_has_any("--max-steps"):
+            try:
+                args.max_steps = int(str(rerun_meta["max_steps"]).strip())
+            except Exception:
+                pass
+        if rerun_meta.get("delay_s") and not _argv_has_any("--delays", "--delay"):
+            try:
+                args.delay_s = float(str(rerun_meta["delay_s"]).strip())
+            except Exception:
+                pass
+        if rerun_meta.get("seed") and not _argv_has_any("--seed"):
+            v = str(rerun_meta["seed"]).strip()
+            if (not v) or v.lower() in ("default", "none", "null"):
+                args.seed = 0
+            else:
+                try:
+                    args.seed = int(v)
+                except Exception:
+                    pass
+        if rerun_meta.get("shuffle_tasks") and not _argv_has_any("--shuffle-tasks"):
+            v = str(rerun_meta["shuffle_tasks"]).strip().lower()
+            if v in ("1", "true", "yes", "y", "on"):
+                args.shuffle_tasks = True
+        if rerun_meta.get("mode") and not _argv_has_any("--mode"):
+            args.mode = str(rerun_meta["mode"]).strip().lower() or args.mode
+
+        # Best-effort mode inference from old run meta.json (older reports didn't include mode).
+        if (not rerun_meta.get("mode")) and rerun_batch_id and not _argv_has_any("--mode"):
+            try:
+                first = rerun_runs[0]
+                bundle = str(first.get("bundle") or "").strip()
+                idx = int(first.get("task_index") or 0)
+                if bundle and idx > 0:
+                    bundle_no_prefix = bundle[4:] if bundle.startswith("com.") else bundle
+                    app_dir = f"{bundle_no_prefix}_t"
+                    test_dir = f"task{idx:02d}"
+                    meta_path = Path(args.runs_root) / rerun_batch_id / app_dir / test_dir / "meta.json"
+                    if meta_path.exists():
+                        meta_json = read_json(meta_path)
+                        if isinstance(meta_json, dict):
+                            mode_from_meta = str(meta_json.get("mode") or "").strip().lower()
+                            if mode_from_meta:
+                                args.mode = mode_from_meta
+            except Exception:
+                pass
+
+        # Load tasks plan from the original batch if present.
+        if rerun_batch_id:
+            for tp in (
+                rp.parent / f"tasks-{rerun_batch_id}.json",
+                REPO_ROOT / "docs/deploy/batch_app_test" / f"tasks-{rerun_batch_id}.json",
+            ):
+                if not tp.exists():
+                    continue
+                try:
+                    obj = read_json(tp)
+                except Exception:
+                    continue
+                if isinstance(obj, dict):
+                    rerun_tasks_plan_src = obj
+                    break
+
+        if getattr(args, "base_url", None):
+            args.base_url = str(args.base_url).rstrip("/")
+
     if args.seed:
         random.seed(args.seed)
 
     mode = str(getattr(args, "mode", "task") or "task").strip().lower()
     check_launch = bool(getattr(args, "check_launch", False))
+    if check_launch and rerun_report_path:
+        print("--rerun-report cannot be used with --check-launch.", file=sys.stderr)
+        return 2
+
     need_model = (not check_launch) and mode in ("task", "explore")
 
     if need_model and not args.base_url:
@@ -1465,38 +1655,80 @@ def main() -> int:
         print(f"Wrote launch check md: {md_path}")
         return 0
 
-    bundles = [
-        normalize_bundle(b)
-        for b in expand_bundle_args(
-            (
-            args.apps
-            if args.apps
-            else get_builtin_bundles(args.apps_scope)
-            )
-        )
-    ]
-    bundles = [b for b in bundles if b]
-    # De-duplicate while preserving order.
-    seen: set[str] = set()
-    uniq_bundles: list[str] = []
-    for b in bundles:
-        if b in seen:
-            continue
-        seen.add(b)
-        uniq_bundles.append(b)
-    bundles = uniq_bundles
-    if args.max_apps and args.max_apps > 0:
-        bundles = bundles[: args.max_apps]
+    rerun_plan_rows: list[dict[str, Any]] = []
+    if rerun_report_path:
+        seen_rerun: set[tuple[str, int]] = set()
+        for row in rerun_runs:
+            status = str(row.get("status") or "").strip().upper()
+            if status == "PASS":
+                continue
+            bundle = normalize_bundle(str(row.get("bundle") or ""))
+            try:
+                task_index = int(row.get("task_index") or 0)
+            except Exception:
+                continue
+            if not bundle or task_index <= 0:
+                continue
+            key = (bundle, task_index)
+            if key in seen_rerun:
+                continue
+            seen_rerun.add(key)
+            rerun_plan_rows.append({"bundle": bundle, "task_index": task_index, "status": status, "run_id": row.get("run_id")})
+
+        if not rerun_plan_rows:
+            print(f"No non-PASS tasks found in report: {rerun_report_path}")
+            return 0
+
+        bundles = []
+        seen_bundle: set[str] = set()
+        for row in rerun_plan_rows:
+            b = str(row.get("bundle") or "").strip()
+            if not b or b in seen_bundle:
+                continue
+            seen_bundle.add(b)
+            bundles.append(b)
+    else:
+        bundles = [
+            normalize_bundle(b)
+            for b in expand_bundle_args((args.apps if args.apps else get_builtin_bundles(args.apps_scope)))
+        ]
+        bundles = [b for b in bundles if b]
+        # De-duplicate while preserving order.
+        seen: set[str] = set()
+        uniq_bundles: list[str] = []
+        for b in bundles:
+            if b in seen:
+                continue
+            seen.add(b)
+            uniq_bundles.append(b)
+        bundles = uniq_bundles
+        if args.max_apps and args.max_apps > 0:
+            bundles = bundles[: args.max_apps]
 
     from phone_agent.traversal_modes import make_explore_prompt, stable_int_seed
 
-    if mode == "task":
-        tasks_plan: dict[str, list[str]] = {b: generate_tasks(b)[: args.tasks_per_app] for b in bundles}
+    tasks_per_app_for_gen = int(args.tasks_per_app)
+    if rerun_report_path and rerun_plan_rows:
+        try:
+            tasks_per_app_for_gen = max(tasks_per_app_for_gen, max(int(r.get("task_index") or 0) for r in rerun_plan_rows))
+        except Exception:
+            pass
+
+    if rerun_report_path and isinstance(rerun_tasks_plan_src, dict):
+        tasks_plan = {}
+        for b in bundles:
+            v = rerun_tasks_plan_src.get(b)
+            if not isinstance(v, list):
+                print(f"[error] Missing or invalid tasks plan for bundle in rerun batch: {b}", file=sys.stderr)
+                return 2
+            tasks_plan[b] = [str(x) for x in v]
+    elif mode == "task":
+        tasks_plan: dict[str, list[str]] = {b: generate_tasks(b)[:tasks_per_app_for_gen] for b in bundles}
     elif mode == "explore":
         tasks_plan = {}
         for b in bundles:
             tasks: list[str] = []
-            for i in range(1, int(args.tasks_per_app) + 1):
+            for i in range(1, tasks_per_app_for_gen + 1):
                 s = stable_int_seed("batch_explore", str(args.seed or 0), b, str(i))
                 tasks.append(make_explore_prompt(lang="cn", bundle=b, seed=s))
             tasks_plan[b] = tasks
@@ -1504,13 +1736,30 @@ def main() -> int:
         tasks_plan = {}
         for b in bundles:
             tasks = []
-            for i in range(1, int(args.tasks_per_app) + 1):
+            for i in range(1, tasks_per_app_for_gen + 1):
                 s = stable_int_seed("batch_monkey", str(args.seed or 0), b, str(i))
                 tasks.append(f"[monkey] random layout traversal (seed={s}) bundle={b}")
             tasks_plan[b] = tasks
     else:
         print(f"Unknown mode: {mode}", file=sys.stderr)
         return 2
+
+    if rerun_plan_rows:
+        missing: list[tuple[str, int]] = []
+        for r in rerun_plan_rows:
+            b = str(r.get("bundle") or "").strip()
+            idx = int(r.get("task_index") or 0)
+            tasks = tasks_plan.get(b)
+            if (not isinstance(tasks, list)) or idx <= 0 or idx > len(tasks):
+                missing.append((b, idx))
+        if missing:
+            example = ", ".join([f"{b}#{i}" for b, i in missing[:5]])
+            print(
+                f"[error] Missing task texts for rerun entries ({len(missing)}). Example: {example}. "
+                f"Hint: keep tasks-<batch_id>.json near the report.",
+                file=sys.stderr,
+            )
+            return 2
 
     batch_started_at = datetime.now()
     batch_id = batch_started_at.strftime("%Y%m%d_%H%M%S")
@@ -1547,6 +1796,9 @@ def main() -> int:
         md_lines.append(f"- runs_root: {runs_root}")
         md_lines.append(f"- report_path: {report_path}")
         md_lines.append(f"- tasks_plan_path: {tasks_plan_path}")
+        if rerun_report_path:
+            md_lines.append(f"- rerun_report: {rerun_report_path}")
+            md_lines.append(f"- rerun_tasks: {len(rerun_plan_rows)}")
         md_lines.append("")
 
         md_lines.append("## Apps List")
@@ -1716,7 +1968,37 @@ def main() -> int:
     summary_rows: list[dict[str, Any]] = []
 
     execution_plan: list[tuple[str, int, str]] = []
-    if args.shuffle_tasks:
+    if rerun_plan_rows:
+        if args.shuffle_tasks:
+            per_bundle: dict[str, list[tuple[int, str]]] = {b: [] for b in bundles}
+            for r in rerun_plan_rows:
+                bundle = str(r.get("bundle") or "").strip()
+                idx = int(r.get("task_index") or 0)
+                if not bundle or idx <= 0:
+                    continue
+                per_bundle.setdefault(bundle, []).append((idx, tasks_plan[bundle][idx - 1]))
+            for bundle in list(per_bundle.keys()):
+                random.shuffle(per_bundle[bundle])
+
+            last_bundle: str | None = None
+            while True:
+                candidates = [b for b, items in per_bundle.items() if items and b != last_bundle]
+                if not candidates:
+                    candidates = [b for b, items in per_bundle.items() if items]
+                if not candidates:
+                    break
+                pick = random.choice(candidates)
+                idx, task = per_bundle[pick].pop()
+                execution_plan.append((pick, idx, task))
+                last_bundle = pick
+        else:
+            for r in rerun_plan_rows:
+                bundle = str(r.get("bundle") or "").strip()
+                idx = int(r.get("task_index") or 0)
+                if not bundle or idx <= 0:
+                    continue
+                execution_plan.append((bundle, idx, tasks_plan[bundle][idx - 1]))
+    elif args.shuffle_tasks:
         per_bundle: dict[str, list[tuple[int, str]]] = {}
         for bundle in bundles:
             per_bundle[bundle] = list(enumerate(tasks_plan[bundle], start=1))
@@ -3268,6 +3550,7 @@ def main() -> int:
     lines.append("# Batch App Test Report")
     lines.append("")
     lines.append(f"- created_at: {iso_now()}")
+    lines.append(f"- mode: {mode}")
     lines.append(f"- device_id: {device_id}")
     lines.append(f"- base_url: {args.base_url}")
     lines.append(f"- model: {args.model}")
@@ -3277,6 +3560,9 @@ def main() -> int:
     lines.append(f"- tasks_per_app: {args.tasks_per_app}")
     lines.append(f"- max_steps: {args.max_steps}")
     lines.append(f"- delay_s: {delay_s}")
+    if rerun_report_path:
+        lines.append(f"- rerun_report: {rerun_report_path}")
+        lines.append(f"- rerun_tasks: {len(rerun_plan_rows)}")
     lines.append("")
     lines.append("## Runs")
     lines.append("")

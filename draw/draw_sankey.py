@@ -163,9 +163,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--width", type=int, default=2000, help="Figure width.")
     parser.add_argument("--height", type=int, default=1200, help="Figure height.")
     parser.add_argument("--min-value", type=float, default=0.0, help="Drop links smaller than this value.")
-    parser.add_argument("--alpha", type=float, default=0.45, help="Link transparency in [0, 1].")
-    parser.add_argument("--node-color", default="#9ca3af", help="Node fill color (hex).")
-    parser.add_argument("--node-line-color", default="#334155", help="Node border color (hex).")
+    parser.add_argument("--alpha", type=float, default=0.35, help="Link transparency in [0, 1].")
+    parser.add_argument("--node-color", default="#f3f4f6", help="Node fill color (hex).")
+    parser.add_argument("--node-line-color", default="#111827", help="Node border color (hex).")
     parser.add_argument(
         "--exclude-scenes",
         default="|".join(DEFAULT_EXCLUDED_SCENES),
@@ -178,12 +178,16 @@ def main(argv: list[str]) -> int:
         help="Merge 'Other/其他' categories within each column.",
     )
     parser.add_argument("--other-label", default="其他", help="Label for merged 'other' nodes.")
-    parser.add_argument("--font-family", default="Times New Roman, SimSun", help="Font family fallback chain.")
+    parser.add_argument(
+        "--font-family",
+        default="Times New Roman, Times, STIX Two Text, DejaVu Serif, Liberation Serif, SimSun, Songti SC, Noto Serif CJK SC, serif",
+        help="Font family fallback chain.",
+    )
     parser.add_argument("--font-family-zh", default=None, help="Override font family for zh outputs.")
     parser.add_argument("--font-family-en", default=None, help="Override font family for en outputs.")
-    parser.add_argument("--font-size", type=int, default=20, help="Font size.")
-    parser.add_argument("--node-pad", type=int, default=18, help="Node vertical padding.")
-    parser.add_argument("--node-thickness", type=int, default=40, help="Node thickness.")
+    parser.add_argument("--font-size", type=int, default=32, help="Font size.")
+    parser.add_argument("--node-pad", type=int, default=20, help="Node vertical padding.")
+    parser.add_argument("--node-thickness", type=int, default=48, help="Node thickness.")
     parser.add_argument("--show", action="store_true", help="Open an interactive window (browser).")
     args = parser.parse_args(argv)
 
@@ -271,8 +275,8 @@ def main(argv: list[str]) -> int:
     key_to_index = {k: i for i, k in enumerate(node_keys)}
 
     # Link colors: distinguish by source in col0 and col1; keep medium contrast.
-    app_palette = _generate_palette(len(apps), saturation=0.60, lightness=0.55)
-    scene_palette = _generate_palette(len(scenes), saturation=0.55, lightness=0.58)
+    app_palette = _generate_palette(len(apps), saturation=0.52, lightness=0.52)
+    scene_palette = _generate_palette(len(scenes), saturation=0.48, lightness=0.56)
     app_color_by_label = dict(zip(apps, app_palette, strict=False))
     scene_color_by_label = dict(zip(scenes, scene_palette, strict=False))
 
@@ -384,7 +388,7 @@ def main(argv: list[str]) -> int:
                     node=dict(
                         pad=args.node_pad,
                         thickness=args.node_thickness,
-                        line=dict(color=args.node_line_color, width=1.2),
+                        line=dict(color=args.node_line_color, width=1.6),
                         x=node_x,
                         y=node_y,
                         label=labels,
